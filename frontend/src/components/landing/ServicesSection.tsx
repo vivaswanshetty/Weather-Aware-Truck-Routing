@@ -1,63 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RotateCcw, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-
-interface FreightServiceItem {
-  id: string;
-  code: string;
-  titleLines: [string, string];
-  arcNotes: string;
-  shortDesc: string;
-  accentColor: string;
-  metricBadge: string;
-}
-
-const FREIGHT_SERVICES: FreightServiceItem[] = [
-  {
-    id: 'weather',
-    code: 'SRV-01',
-    titleLines: ['WEATHER', 'RADAR'],
-    arcNotes: 'Live Radar / NWS Alerts',
-    shortDesc: 'Open-Meteo forecasts and live US National Weather Service alert polygons fused onto every highway mile.',
-    accentColor: '#38bdf8',
-    metricBadge: '48H FORECAST',
-  },
-  {
-    id: 'routing',
-    code: 'SRV-02',
-    titleLines: ['CORRIDOR', 'ROUTING'],
-    arcNotes: '3 Routes / Safety Rank',
-    shortDesc: 'Three distinct highway alternatives ranked safety-first across wind, rain, snow, and travel duration.',
-    accentColor: '#2f63ff',
-    metricBadge: '3 ALTERNATIVES',
-  },
-  {
-    id: 'rollover',
-    code: 'SRV-03',
-    titleLines: ['LOAD &', 'ROLLOVER'],
-    arcNotes: 'Crosswind / Weight Rules',
-    shortDesc: 'Dynamic gross-weight escalation (>30k / >40k lb) and perpendicular crosswind scoring for high-profile rigs.',
-    accentColor: '#f59e0b',
-    metricBadge: 'XWIND PHYSICS',
-  },
-  {
-    id: 'windows',
-    code: 'SRV-04',
-    titleLines: ['DEPARTURE', 'WINDOWS'],
-    arcNotes: '+0h to +24h / Optimal',
-    shortDesc: 'Automated multi-hour simulation picks the safest departure window before your truck leaves the yard.',
-    accentColor: '#10b981',
-    metricBadge: 'BEST SLOT',
-  },
-  {
-    id: 'ops',
-    code: 'SRV-05',
-    titleLines: ['DISPATCH', 'OPS & HOS'],
-    arcNotes: '11h/10h / Driver Brief',
-    shortDesc: 'FMCSA rest-break ETAs, multi-stop waypoints, shareable route URLs, and one-click driver briefs.',
-    accentColor: '#a78bfa',
-    metricBadge: 'FMCSA HOS',
-  },
-];
+import { CargoRingCarousel, FREIGHT_SERVICES } from './CargoRingCarousel';
 
 const SPOKE_TAGS = [
   { text: 'WEATHER RADAR', a: 18, rf: 105, rn: 255 },
@@ -74,13 +17,12 @@ interface ServicesSectionProps {
 export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispatch }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const introVideoRef = useRef<HTMLVideoElement>(null);
-  const loopVideoRef = useRef<HTMLVideoElement>(null);
 
   const [activeIdx, setActiveIdx] = useState(0);
-  const [phase, setPhase] = useState<'idle' | 'intro' | 'loop'>('idle');
+  const [phase, setPhase] = useState<'idle' | 'intro' | 'ring'>('idle');
   const [introProgress, setIntroProgress] = useState(0);
 
-  // Trigger real box-packing + warp intro the moment Services scrolls into view
+  // Play the box-packing + warp intro once when scrolled into view, then reveal the real interactive 3D ring
   useEffect(() => {
     const el = sectionRef.current;
     if (!el) return;
@@ -90,17 +32,11 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
           setPhase((prev) => {
             if (prev !== 'idle') return prev;
             const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (reduced) {
-              loopVideoRef.current?.play().catch(() => {});
-              return 'loop';
-            }
+            if (reduced) return 'ring';
             const iv = introVideoRef.current;
             if (iv) {
               iv.currentTime = 0;
-              iv.play().catch(() => {
-                loopVideoRef.current?.play().catch(() => {});
-                setPhase('loop');
-              });
+              iv.play().catch(() => setPhase('ring'));
             }
             return 'intro';
           });
@@ -127,16 +63,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
     return () => cancelAnimationFrame(rafId);
   }, [phase]);
 
-  // Ensure orbiting boxes video loops smoothly when active
+  // Keyboard arrows physically spin the 3D crate ring
   useEffect(() => {
-    if (phase === 'loop') {
-      loopVideoRef.current?.play().catch(() => {});
-    }
-  }, [phase]);
-
-  // Keyboard arrows to cycle services once in the orbiting loop
-  useEffect(() => {
-    if (phase !== 'loop') return;
+    if (phase !== 'ring') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') setActiveIdx((i) => (i + 1) % FREIGHT_SERVICES.length);
       if (e.key === 'ArrowLeft') setActiveIdx((i) => (i - 1 + FREIGHT_SERVICES.length) % FREIGHT_SERVICES.length);
@@ -145,11 +74,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
     return () => window.removeEventListener('keydown', onKey);
   }, [phase]);
 
-  const enterLoop = () => {
+  const enterRing = () => {
     introVideoRef.current?.pause();
     setIntroProgress(1);
-    setPhase('loop');
-    loopVideoRef.current?.play().catch(() => {});
+    setPhase('ring');
   };
 
   const handleReplay = () => {
@@ -158,7 +86,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
     const iv = introVideoRef.current;
     if (iv) {
       iv.currentTime = 0;
-      iv.play().catch(() => enterLoop());
+      iv.play().catch(() => enterRing());
     }
   };
 
@@ -178,21 +106,27 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
     <section
       id="services"
       ref={sectionRef}
-      className="relative z-[4] w-full h-[100svh] min-h-[600px] overflow-hidden bg-[#040812] text-white"
+      className="relative z-[4] w-full h-[100svh] min-h-[600px] overflow-hidden text-white"
+      style={{
+        background:
+          'radial-gradient(ellipse 72% 58% at 50% 52%, #0a1f3d 0%, #061021 48%, #040812 100%)',
+      }}
     >
-      {/* Full-bleed Looping Orbiting Boxes Video (real rendered footage from 21.2s -> 30s) */}
-      <video
-        ref={loopVideoRef}
-        src="/videos/spotter-boxes-loop.mp4"
-        poster="/videos/spotter-boxes-loop-poster.jpg"
-        loop
-        muted
-        playsInline
-        preload="auto"
-        className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
-      />
+      {/* Live Interactive Three.js 3D Ring Carousel (drag, spin, click crates — zero video watermark!) */}
+      <div
+        className="absolute inset-0 transition-opacity duration-700"
+        style={{
+          opacity: phase === 'ring' ? 1 : introProgress > 0.85 ? (introProgress - 0.85) / 0.15 : 0,
+        }}
+      >
+        <CargoRingCarousel
+          activeIdx={activeIdx}
+          onActiveChange={setActiveIdx}
+          interactive={phase === 'ring'}
+        />
+      </div>
 
-      {/* Full-bleed Box Packing + Dive + Warp Intro Video (plays once, then fades seamlessly into orbiting loop) */}
+      {/* Box Packing + Dive + Warp Intro Video (plays once, then fades seamlessly into live 3D crates) */}
       <video
         ref={introVideoRef}
         src="/videos/spotter-box.mp4"
@@ -200,25 +134,25 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
         muted
         playsInline
         preload="auto"
-        onEnded={enterLoop}
+        onEnded={enterRing}
         className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-opacity duration-700"
         style={{
-          opacity: phase === 'loop' ? 0 : 1,
+          opacity: phase === 'ring' ? 0 : 1,
         }}
       />
 
-      {/* Soft seamless top & bottom edge fades (ZERO hard divider line!) */}
+      {/* Soft seamless top & bottom edge fades */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-36 z-10 bg-gradient-to-b from-[#040812]/80 via-[#040812]/30 to-transparent"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-56 z-10 bg-gradient-to-t from-[#040812]/95 via-[#040812]/55 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-56 z-10 bg-gradient-to-t from-[#040812]/95 via-[#040812]/50 to-transparent"
       />
 
-      {/* Floating Header overlaid directly over the video (no solid bar/line!) */}
-      <div className="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-6 md:px-12 pt-7">
+      {/* Floating Header */}
+      <div className="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-6 md:px-12 pt-7 pointer-events-none">
         <div>
           <div className="font-mono text-[10px] tracking-[0.22em] uppercase text-sky-400">
             Spotter Cargo Suite • {active.code}
@@ -229,15 +163,15 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
         </div>
 
         <button
-          onClick={phase === 'intro' ? enterLoop : handleReplay}
-          className="h-8 px-3.5 rounded-full bg-black/40 hover:bg-[#2f63ff] border border-white/20 font-mono text-[10px] tracking-[0.12em] uppercase text-slate-100 flex items-center gap-1.5 backdrop-blur-md cursor-pointer transition-colors"
+          onClick={phase === 'intro' ? enterRing : handleReplay}
+          className="pointer-events-auto h-8 px-3.5 rounded-full bg-black/40 hover:bg-[#2f63ff] border border-white/20 font-mono text-[10px] tracking-[0.12em] uppercase text-slate-100 flex items-center gap-1.5 backdrop-blur-md cursor-pointer transition-colors"
         >
           {phase === 'intro' ? (
             <span>Skip Intro →</span>
           ) : (
             <>
               <RotateCcw className="w-3 h-3 text-sky-300" />
-              <span>Replay</span>
+              <span>Replay Intro</span>
             </>
           )}
         </button>
@@ -271,10 +205,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
         </div>
       )}
 
-      {/* Interactive Overlay (appears smoothly once orbiting boxes loop starts) */}
-      {phase === 'loop' && (
+      {/* Interactive Overlay once the real 3D Cargo Ring is active */}
+      {phase === 'ring' && (
         <>
-          {/* Curved SVG Arc Labels flanking the glowing orbiting boxes ring */}
+          {/* Curved SVG Arc Labels flanking the 3D ring */}
           <svg
             aria-hidden="true"
             viewBox="0 0 1440 728"
@@ -282,14 +216,14 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
             preserveAspectRatio="xMidYMid meet"
           >
             <defs>
-              <path id="spotterArcLeft" d="M 230 330 Q 370 215 520 220" fill="none" />
-              <path id="spotterArcRight" d="M 920 220 Q 1070 215 1210 330" fill="none" />
+              <path id="spotterArcLeft" d="M 220 300 Q 370 185 535 190" fill="none" />
+              <path id="spotterArcRight" d="M 905 190 Q 1070 185 1220 300" fill="none" />
             </defs>
             <text
               fill="rgba(224,242,254,0.82)"
               fontFamily="Archivo, sans-serif"
               fontWeight="700"
-              fontSize="20"
+              fontSize="19"
               letterSpacing="1.5"
             >
               <textPath href="#spotterArcLeft" startOffset="50%" textAnchor="middle">
@@ -300,7 +234,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
               fill="rgba(224,242,254,0.82)"
               fontFamily="Archivo, sans-serif"
               fontWeight="700"
-              fontSize="20"
+              fontSize="19"
               letterSpacing="1.5"
             >
               <textPath href="#spotterArcRight" startOffset="50%" textAnchor="middle">
@@ -348,8 +282,8 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
             <ChevronRight className="w-4 h-4 text-sky-200" />
           </button>
 
-          {/* Bottom Floating Active Service Spotlight + CTA (NO solid box border!) */}
-          <div className="absolute bottom-0 inset-x-0 z-30 px-6 md:px-12 pb-8 flex flex-col md:flex-row items-center md:items-end justify-between gap-5">
+          {/* Bottom Floating Active Service Spotlight + CTA */}
+          <div className="pointer-events-none absolute bottom-0 inset-x-0 z-30 px-6 md:px-12 pb-8 flex flex-col md:flex-row items-center md:items-end justify-between gap-5">
             <div className="max-w-xl text-center md:text-left">
               <div className="flex items-center justify-center md:justify-start gap-2 mb-1.5">
                 <span
@@ -361,6 +295,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-sky-200">
                   {active.code}
                 </span>
+                <span className="hidden sm:inline font-mono text-[10px] uppercase tracking-[0.12em] text-slate-400">
+                  • Drag or click crates to spin
+                </span>
               </div>
               <h3 className="font-anton uppercase text-3xl md:text-5xl leading-[0.94] text-white drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)]">
                 {active.titleLines.join(' ')}
@@ -370,7 +307,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
               </p>
             </div>
 
-            <div className="flex flex-col items-center gap-2.5 shrink-0">
+            <div className="pointer-events-auto flex flex-col items-center gap-2.5 shrink-0">
               <div className="flex md:hidden items-center gap-2">
                 {FREIGHT_SERVICES.map((svc, idx) => (
                   <button
