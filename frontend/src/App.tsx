@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { LandingPage } from './components/landing/LandingPage';
+import { EarthPortalTransition } from './components/landing/EarthPortalTransition';
 import { Sidebar } from './components/Sidebar';
 import { RouteComparisonDeck } from './components/RouteComparisonDeck';
 import { ForecastSlider } from './components/ForecastSlider';
@@ -49,6 +50,7 @@ export default function App() {
     if (p.get('view') === 'dispatch' || p.get('from') || p.get('to')) return 'dispatch';
     return 'landing';
   });
+  const [showEarthPortal, setShowEarthPortal] = useState(false);
 
   const [origin, setOrigin] = useState<string>(initialUrl?.origin || '');
   const [destination, setDestination] = useState<string>(initialUrl?.destination || '');
@@ -306,6 +308,7 @@ export default function App() {
         onLaunchDispatch={() => {
           window.scrollTo(0, 0);
           window.history.pushState({ view: 'dispatch' }, '', `${window.location.pathname}?view=dispatch`);
+          setShowEarthPortal(true);
           setView('dispatch');
         }}
       />
@@ -314,6 +317,9 @@ export default function App() {
 
   return (
     <div className="flex flex-col w-screen h-screen overflow-hidden bg-[#070b11] font-sans antialiased">
+      {showEarthPortal && (
+        <EarthPortalTransition onComplete={() => setShowEarthPortal(false)} />
+      )}
       {/* Mobile Top App Bar */}
       <header className="lg:hidden h-11 bg-[#0b0f17] border-b border-slate-800 flex items-center justify-between px-3 shrink-0 z-40 select-none">
         <div className="flex items-center gap-1.5">
