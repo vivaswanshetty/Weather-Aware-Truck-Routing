@@ -6,7 +6,7 @@ import { getRiskHex, getRiskLabel, formatTimestamp, formatHoursElapsed } from '.
 import { UnitSystem, formatSpeed, formatTemp, formatPrecip, formatDistance, weatherEmoji, bearingToCompass } from '../utils/units';
 import { fetchNwsAlerts, type NwsAlertCollection } from '../api/nwsAlerts';
 import { LiquidGlass } from './LiquidGlass';
-import { Maximize2, AlertTriangle, ShieldAlert, Navigation, MapPin } from 'lucide-react';
+import { Maximize2, AlertTriangle, ShieldAlert, Navigation, MapPin, Box } from 'lucide-react';
 
 interface RouteMapProps {
   routes: RouteOption[];
@@ -57,6 +57,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   const [isMapReady, setIsMapReady] = useState<boolean>(false);
   const initialFitDoneRef = useRef<boolean>(false);
   const [showNwsAlerts, setShowNwsAlerts] = useState<boolean>(true);
+  const [is3dView, setIs3dView] = useState<boolean>(false);
   const [nwsAlerts, setNwsAlerts] = useState<NwsAlertCollection>({ type: 'FeatureCollection', features: [] });
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; lat: number; lon: number } | null>(null);
 
@@ -600,6 +601,19 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       });
 
       map.addLayer({
+        id: 'active-route-glow',
+        type: 'line',
+        source: 'active-route-segments',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'risk_color'],
+          'line-width': 16.0,
+          'line-blur': 10.0,
+          'line-opacity': 0.34,
+        },
+      });
+
+      map.addLayer({
         id: 'active-route-casing',
         type: 'line',
         source: 'active-route-segments',
@@ -620,6 +634,20 @@ export const RouteMap: React.FC<RouteMapProps> = ({
           'line-color': ['get', 'risk_color'],
           'line-width': 5.0,
           'line-opacity': 1.0,
+        },
+      });
+
+      // Subtle glowing flow dashes inspired by Kvline logistics route arcs
+      map.addLayer({
+        id: 'active-route-flow',
+        type: 'line',
+        source: 'active-route-segments',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#e0f2fe',
+          'line-width': 2.0,
+          'line-opacity': 0.65,
+          'line-dasharray': [0, 4, 3],
         },
       });
 
@@ -871,6 +899,30 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     src.setData(showNwsAlerts ? nwsAlerts : { type: 'FeatureCollection', features: [] });
   }, [isMapReady, showNwsAlerts, nwsAlerts]);
 
+  // 5c. Animate Kvline-style flowing pulse along active route & 3D perspective camera toggle
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current || !isMapReady) return;
+    map.easeTo({ pitch: is3dView ? 52 : 0, bearing: is3dView ? -14 : 0, duration: 700 });
+  }, [isMapReady, is3dView]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current || !isMapReady) return;
+    const seq: number[][] = [
+      [0, 4, 3], [0.5, 4, 2.5], [1, 4, 2], [1.5, 4, 1.5], [2, 4, 1], [2.5, 4, 0.5], [3, 4, 0],
+      [0, 0.5, 3, 3.5], [0, 1, 3, 3], [0, 1.5, 3, 2.5], [0, 2, 3, 2], [0, 2.5, 3, 1.5], [0, 3, 3, 1], [0, 3.5, 3, 0.5],
+    ];
+    let step = 0;
+    const id = window.setInterval(() => {
+      if (map.getLayer('active-route-flow')) {
+        map.setPaintProperty('active-route-flow', 'line-dasharray', seq[step]);
+        step = (step + 1) % seq.length;
+      }
+    }, 85);
+    return () => window.clearInterval(id);
+  }, [isMapReady]);
+
   // 6. Open/Update Checkpoint Popup & Fly To when selected
   useEffect(() => {
     const map = mapRef.current;
@@ -1056,6 +1108,14 @@ export const RouteMap: React.FC<RouteMapProps> = ({
         </div>
       )}
 
+      {/* Deep-space atmospheric horizon vignette when in 3D view */}
+      {is3dView && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28 z-[5] bg-gradient-to-b from-[#030712]/90 via-[#030712]/40 to-transparent"
+        />
+      )}
+
       {/* Floating Liquid Glass Map Controls */}
       <div className="absolute top-4 left-14 z-10 flex items-center gap-2">
         <LiquidGlass radius={8} bevelDepth={8} scale={18} aberration={1.5} tint={0.60}>
@@ -1066,6 +1126,19 @@ export const RouteMap: React.FC<RouteMapProps> = ({
           >
             <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
             <span>Fit Corridor</span>
+          </button>
+        </LiquidGlass>
+
+        <LiquidGlass radius={8} bevelDepth={8} scale={18} aberration={1.5} tint={0.60}>
+          <button
+            onClick={() => setIs3dView((v) => !v)}
+            className={`h-8 px-2.5 text-[11px] font-mono flex items-center gap-1.5 transition-colors cursor-pointer ${
+              is3dView ? 'text-sky-300 font-bold' : 'text-slate-300 hover:text-white'
+            }`}
+            title="Toggle 2D flat vs 3D tilted corridor view"
+          >
+            <Box className="w-3.5 h-3.5 text-sky-400" />
+            <span>{is3dView ? '3D ON' : '3D View'}</span>
           </button>
         </LiquidGlass>
 
