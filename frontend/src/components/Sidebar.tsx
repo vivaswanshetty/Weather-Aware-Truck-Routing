@@ -69,6 +69,7 @@ interface SidebarProps {
   onSelectCheckpoint: (cp: Checkpoint | null) => void;
   onOpenRulesModal: () => void;
   onNotify?: (msg: string) => void;
+  onGoHome?: () => void;
 }
 
 function toLocalInputIso(date: Date): string {
@@ -107,6 +108,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectCheckpoint,
   onOpenRulesModal,
   onNotify,
+  onGoHome,
 }) => {
   const [sidebarTab, setSidebarTab] = useState<'controls' | 'log'>('controls');
   const [filterElevatedOnly, setFilterElevatedOnly] = useState<boolean>(false);
@@ -200,8 +202,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside className="w-full lg:w-[360px] h-full bg-[#0b0f17] border-r border-slate-800/90 flex flex-col shrink-0 overflow-hidden text-slate-100 z-30 font-sans">
       {/* Top Header */}
       <div className="p-2.5 border-b border-slate-800/90 bg-[#070b11]/90 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="bg-sky-500/10 border border-sky-500/20 p-1.5 rounded text-sky-400">
+        <button
+          type="button"
+          onClick={onGoHome}
+          className="flex items-center gap-2 text-left cursor-pointer group"
+          title="Back to Spotter Home"
+        >
+          <div className="bg-sky-500/10 border border-sky-500/20 group-hover:border-sky-400/60 p-1.5 rounded text-sky-400 transition-colors">
             <Truck className="w-4 h-4" />
           </div>
           <div>
@@ -213,7 +220,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               OSRM + METEO + NWS
             </p>
           </div>
-        </div>
+        </button>
 
         <div className="flex items-center gap-1">
           <button

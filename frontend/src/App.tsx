@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { LandingPage } from './components/landing/LandingPage';
 import { Sidebar } from './components/Sidebar';
 import { RouteComparisonDeck } from './components/RouteComparisonDeck';
 import { ForecastSlider } from './components/ForecastSlider';
@@ -42,6 +43,12 @@ function readUrlParams() {
 
 export default function App() {
   const initialUrl = useMemo(() => readUrlParams(), []);
+  const [view, setView] = useState<'landing' | 'dispatch'>(() => {
+    if (typeof window === 'undefined') return 'landing';
+    const p = new URLSearchParams(window.location.search);
+    if (p.get('view') === 'dispatch' || p.get('from') || p.get('to')) return 'dispatch';
+    return 'landing';
+  });
 
   const [origin, setOrigin] = useState<string>(initialUrl?.origin || '');
   const [destination, setDestination] = useState<string>(initialUrl?.destination || '');
@@ -259,6 +266,7 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (view !== 'dispatch') return;
     let isMounted = true;
     async function init() {
       const presetsPromise = getRoutePresets()
@@ -272,14 +280,27 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [view]);
 
   useEffect(() => {
+    if (view !== 'dispatch') return;
     const interval = setInterval(() => {
       getRoutePresets().catch(() => {});
     }, 4 * 60 * 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [view]);
+
+  if (view === 'landing') {
+    return (
+      <LandingPage
+        onLaunchDispatch={() => {
+          window.scrollTo(0, 0);
+          window.history.replaceState({}, '', `${window.location.pathname}?view=dispatch`);
+          setView('dispatch');
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col w-screen h-screen overflow-hidden bg-[#070b11] font-sans antialiased">
@@ -356,6 +377,11 @@ export default function App() {
             }}
             onOpenRulesModal={() => setIsRulesModalOpen(true)}
             onNotify={showToast}
+            onGoHome={() => {
+              window.history.replaceState({}, '', window.location.pathname);
+              window.scrollTo(0, 0);
+              setView('landing');
+            }}
           />
         </div>
 
