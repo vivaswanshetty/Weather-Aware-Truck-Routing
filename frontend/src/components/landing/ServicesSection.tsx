@@ -1,12 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CloudLightning, Route, Scale, Clock, BedDouble } from 'lucide-react';
+import { isSafariLike } from '../../utils/liquidGlassMath';
 
-const VIDEO_1080 =
-  'https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/409763c0-95f4-49d3-a601-dc564d55072b.mp4';
-const VIDEO_720 =
-  'https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/b3718419-7a0a-478d-bfb0-0ff8bef7f3f7.mp4';
-const VIDEO_POSTER =
-  'https://d2ol7oe51mr4n9.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/2307e4bf-be39-42b4-b579-e168aeccabf0.jpg';
+const VIDEO_ALPHA_WEBM = '/videos/services-dark-alpha.webm';
+const VIDEO_DARK_MP4 = '/videos/services-dark.mp4';
+const VIDEO_POSTER = '/videos/services-dark-poster.jpg';
 
 const SERVICE_CARDS = [
   {
@@ -49,9 +47,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
   const [settled, setSettled] = useState(false);
   const [stripProgress, setStripProgress] = useState(0);
   const [speedKmh, setSpeedKmh] = useState(0);
-  const [videoBox, setVideoBox] = useState({ left: 0, top: 0, width: 1920, height: 1080, edgePx: 484 });
+  const [videoBox, setVideoBox] = useState({ left: 0, top: 0, width: 1280, height: 720, edgePx: 322 });
   const [trackHeightPx, setTrackHeightPx] = useState<number | undefined>(undefined);
-  const [isMobileSrc] = useState(() => (typeof window !== 'undefined' ? window.innerWidth <= 900 : false));
+  const [useAlphaWebm] = useState(() => (typeof window !== 'undefined' ? !isSafariLike() : true));
 
   useEffect(() => {
     const video = videoRef.current;
@@ -81,13 +79,13 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
 
       if (isPhone) {
         width = vw * 1.55;
-        height = (width * 1080) / 1920;
+        height = (width * 720) / 1280;
         left = vw * 0.5 - width * 0.4;
         top = vh * 0.36 - height * 0.448;
       } else {
-        const s = Math.max(vw / 1920, vh / 1080);
-        width = 1920 * s;
-        height = 1080 * s;
+        const s = Math.max(vw / 1280, vh / 720);
+        width = 1280 * s;
+        height = 720 * s;
         left = (vw - width) / 2;
         top = (vh - height) / 2;
       }
@@ -128,7 +126,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
       const trackTop = track.getBoundingClientRect().top + window.scrollY;
       const scrollY = window.scrollY;
 
-      // Scrub video across A screens (reach-stacker loads container onto black truck & pulls back)
+      // Scrub dark crane-loading-truck video across A screens
       const q = Math.max(0, Math.min(1, (scrollY - trackTop) / (aScreens * vh)));
       if (Number.isFinite(video.duration) && video.duration > 0) {
         targetTime = q * Math.max(0, video.duration - 1 / 48);
@@ -182,27 +180,39 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
       className="relative z-[4] w-full bg-[#040812]"
       style={{ height: trackHeightPx ? `${trackHeightPx}px` : '520vh' }}
     >
-      <div
-        className="sticky top-0 w-full h-[100svh] overflow-hidden"
-        style={{
-          background: `linear-gradient(to bottom, #ffffff 0%, #ffffff ${Math.max(40, Math.min(92, (videoBox.edgePx / (typeof window !== 'undefined' ? window.innerHeight : 900)) * 100 + 40))}%, #0a0f18 100%)`,
-        }}
-      >
-        {/* Subtle dark-to-white top seam blend coming from StatsSection */}
+      <div className="sticky top-0 w-full h-[100svh] overflow-hidden bg-[#040812]">
+        {/* Atmospheric cobalt/cyan studio spotlight behind the crane & truck */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-20 z-[5] bg-gradient-to-b from-[#040812]/80 via-[#040812]/25 to-transparent"
+          className="pointer-events-none absolute inset-0 z-[0]"
+          style={{
+            background:
+              'radial-gradient(62% 55% at 50% 42%, rgba(47,99,255,0.22) 0%, rgba(56,189,248,0.08) 42%, rgba(4,8,18,0) 78%)',
+          }}
         />
 
-        {/* Layer 1: REAL Scrubbed Reach-Stacker / Crane Loading Black Truck Video */}
+        {/* Layer 1: Giant "OUR SERVICES" letters behind transparent dark crane/truck video */}
+        <div
+          ref={lettersRef}
+          aria-hidden="true"
+          className="absolute left-0 z-[2] whitespace-nowrap font-anton uppercase leading-[0.8] text-white/[0.11] pointer-events-none select-none will-change-transform"
+          style={{
+            top: `${Math.max(16, videoBox.edgePx - Math.min(260, (typeof window !== 'undefined' ? window.innerHeight : 900) * 0.28))}px`,
+            fontSize: 'clamp(7rem, 22vw, 20.5rem)',
+          }}
+        >
+          OUR SERVICES
+        </div>
+
+        {/* Layer 2: REAL Dark-Themed Scrubbed Reach-Stacker / Crane Loading Truck Video */}
         <video
           ref={videoRef}
-          src={isMobileSrc ? VIDEO_720 : VIDEO_1080}
+          src={useAlphaWebm ? VIDEO_ALPHA_WEBM : VIDEO_DARK_MP4}
           poster={VIDEO_POSTER}
           muted
           playsInline
           preload="auto"
-          className="absolute pointer-events-none select-none z-[1]"
+          className="absolute pointer-events-none select-none z-[3]"
           style={{
             left: `${videoBox.left}px`,
             top: `${videoBox.top}px`,
@@ -212,23 +222,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
           }}
         />
 
-        {/* Layer 2: Giant "OUR SERVICES" letters sliding BEHIND the crane, container & truck (mix-blend-mode: darken) */}
-        <div
-          ref={lettersRef}
-          aria-hidden="true"
-          className="absolute left-0 z-[2] whitespace-nowrap font-anton uppercase leading-[0.8] text-[#e2e8f0] pointer-events-none select-none will-change-transform"
-          style={{
-            top: `${Math.max(12, videoBox.edgePx - Math.min(264, (typeof window !== 'undefined' ? window.innerHeight : 900) * 0.28))}px`,
-            fontSize: 'clamp(7rem, 22vw, 20.5rem)',
-            mixBlendMode: 'darken',
-          }}
-        >
-          OUR SERVICES
-        </div>
-
         {/* Layer 3: Scroll-speed KM/H Readout */}
         <div
-          className="absolute top-6 left-6 md:left-10 z-[10] font-mono text-[11px] font-semibold tracking-[0.1em] text-[#0b1220] px-2.5 py-1 rounded-full bg-white/75 backdrop-blur-md border border-slate-900/10 transition-opacity duration-500"
+          className="absolute top-6 left-6 md:left-10 z-[10] font-mono text-[11px] font-semibold tracking-[0.12em] text-sky-300 px-2.5 py-1 rounded-full bg-white/5 backdrop-blur-md border border-white/15 transition-opacity duration-500"
           style={{ opacity: settled ? 1 : 0 }}
         >
           {String(speedKmh).padStart(2, '0')} KM/H
@@ -236,15 +232,15 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
 
         {/* Layer 4: Dark Band Overlay with Lead + 5 Service Cards + Launch CTA */}
         <div
-          className="absolute left-0 right-0 bottom-0 z-[6] bg-[#0a0f18] text-white overflow-hidden transition-opacity duration-500"
+          className="absolute left-0 right-0 bottom-0 z-[6] bg-[#040812]/95 text-white overflow-hidden transition-opacity duration-500"
           style={{
             top: `${stripTop}px`,
             opacity: settled ? 1 : Math.max(0, (stripProgress - 0.001) * 10),
             pointerEvents: settled ? 'auto' : 'none',
           }}
         >
-          {/* Subtle cobalt rim along ground edge */}
-          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/70 to-transparent" />
+          {/* Glowing electric cobalt/sky horizon seam right under the truck wheels */}
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/75 to-transparent shadow-[0_0_16px_rgba(56,189,248,0.8)]" />
 
           <div
             ref={stripRef}
