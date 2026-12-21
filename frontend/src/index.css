@@ -109,85 +109,88 @@
   --storm-navy: #080a19;
 }
 
-/* Aceternity UI Refractive Liquid Glass + Facet obsidian + Stormcast specular sheen */
-.lg-surface {
-  position: relative;
-  overflow: hidden;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 40%, rgba(47, 99, 255, 0.05) 100%),
-    var(--lg-tint-bg, rgba(4, 18, 27, 0.62));
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    0 24px 52px -12px rgba(0, 0, 0, 0.72),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.30),
-    inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08);
-}
+/* Keep inside @layer components so Tailwind utilities (.absolute, .fixed, .z-20) ALWAYS win! */
+@layer components {
+  /* Aceternity UI Refractive Liquid Glass + Facet obsidian + Stormcast specular sheen */
+  .lg-surface {
+    position: relative;
+    overflow: hidden;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 40%, rgba(47, 99, 255, 0.05) 100%),
+      var(--lg-tint-bg, rgba(4, 18, 27, 0.62));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+      0 24px 52px -12px rgba(0, 0, 0, 0.72),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.30),
+      inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08);
+  }
 
-/* Facet cursor-reactive specular rim light */
-.lg-surface::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0;
-  background: radial-gradient(
-    280px circle at var(--lg-mx, 50%) var(--lg-my, 20%),
-    rgba(169, 188, 255, 0.16),
-    rgba(255, 255, 255, 0.04) 45%,
-    transparent 72%
-  );
-  transition: opacity 0.25s ease;
-}
+  /* Facet cursor-reactive specular rim light */
+  .lg-surface::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    background: radial-gradient(
+      280px circle at var(--lg-mx, 50%) var(--lg-my, 20%),
+      rgba(169, 188, 255, 0.18),
+      rgba(255, 255, 255, 0.05) 45%,
+      transparent 72%
+    );
+    transition: opacity 0.25s ease;
+  }
 
-.lg-surface:hover::before {
-  opacity: 1;
-}
+  .lg-surface:hover::before {
+    opacity: 1;
+  }
 
-/* Stormcast diagonal glass sheen sweep on entrance */
-.lg-surface::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 38%;
-  pointer-events: none;
-  z-index: 1;
-  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.14) 50%, transparent 100%);
-  transform: translateX(-160%) skewX(-18deg);
-  animation: lg-sheen 1.2s var(--e-soft) 0.45s 1 both;
-}
+  /* Stormcast diagonal glass sheen sweep on entrance */
+  .lg-surface::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 38%;
+    pointer-events: none;
+    z-index: 1;
+    background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.16) 50%, transparent 100%);
+    transform: translateX(-160%) skewX(-18deg);
+    animation: lg-sheen 1.2s var(--e-soft) 0.45s 1 both;
+  }
 
-.lg-surface > * {
-  position: relative;
-  z-index: 2;
-}
+  .lg-surface > * {
+    position: relative;
+    z-index: 2;
+  }
 
-.lg-surface[data-refract="true"] {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(47, 99, 255, 0.08) 100%),
-    var(--lg-tint-bg, rgba(4, 18, 27, 0.50));
-  border-color: rgba(255, 255, 255, 0.22);
-}
+  .lg-surface[data-refract="true"] {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(47, 99, 255, 0.08) 100%),
+      var(--lg-tint-bg, rgba(4, 18, 27, 0.50));
+    border-color: rgba(255, 255, 255, 0.22);
+  }
 
-.lg-surface.lg-simple {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 100%),
-    rgba(4, 18, 27, 0.80);
-}
+  .lg-surface.lg-simple {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 100%),
+      rgba(4, 18, 27, 0.80);
+  }
 
-.lg-surface.lg-opaque {
-  background: #080a19;
-  border-color: #1e293b;
-}
+  .lg-surface.lg-opaque {
+    background: #080a19;
+    border-color: #1e293b;
+  }
 
-.lg-svg-host {
-  position: absolute !important;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  pointer-events: none;
+  .lg-svg-host {
+    position: absolute !important;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
 }
 
 @keyframes lg-sheen {
