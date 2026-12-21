@@ -10,7 +10,7 @@ Endpoints:
 from __future__ import annotations
 
 import logging
-from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from typing import Any
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -26,6 +26,7 @@ from .services import (
     evaluate_checkpoint,
     rank_and_recommend_routes,
 )
+from .services.risk_engine import compute_bearing_deg
 from .services.weather_service import get_cluster_key, fetch_batch_open_meteo
 from .services.sampler import parse_datetime
 
@@ -131,6 +132,10 @@ class RouteAnalyzeView(APIView):
 
         departure_time_val = data.get("departure_time")
         departure_dt = parse_datetime(departure_time_val)
+        include_hos_breaks = bool(data.get("include_hos_breaks", False))
+
+        raw_waypoints = data.get("waypoints") or []
+        waypoint_queries = [str(w).strip() for w in raw_waypoints if str(w).strip()][:2]
 
         # 2. Geocoding
         try:
@@ -149,9 +154,27 @@ class RouteAnalyzeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        geocoded_waypoints: list[dict[str, Any]] = []
+        wp_coords: list[tuple[float, float]] = []
+        for wp_q in waypoint_queries:
+            try:
+                w_lat, w_lon, w_name = geocode_location(wp_q)
+                geocoded_waypoints.append({
+                    "query": wp_q,
+                    "display_name": w_name,
+                    "lat": w_lat,
+                    "lon": w_lon,
+                })
+                wp_coords.append((w_lat, w_lon))
+            except Exception as exc:
+                return Response(
+                    {"error": f"Failed to geocode stop '{wp_q}': {exc}"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         # 3. 3-Route Generation
         try:
-            raw_routes = fetch_three_routes(o_lat, o_lon, d_lat, d_lon)
+            raw_routes = fetch_three_routes(o_lat, o_lon, d_lat, d_lon, waypoints=wp_coords or None)
         except Exception as exc:
             logger.exception("Error generating routes: %s", exc)
             return Response(
@@ -175,6 +198,7 @@ class RouteAnalyzeView(APIView):
                 travel_time_seconds=dur_sec,
                 departure_time=departure_dt,
                 sample_interval_miles=interval,
+                include_hos_breaks=include_hos_breaks,
             )
 
             for cp in checkpoints:
@@ -216,7 +240,11 @@ class RouteAnalyzeView(APIView):
             cps = item["checkpoints"]
 
             evaluated_cps = []
-            for cp, ws in zip(cps, weather_samples):
+            for idx_cp, (cp, ws) in enumerate(zip(cps, weather_samples)):
+                prev_cp = cps[idx_cp - 1] if idx_cp > 0 else cp
+                next_cp = cps[idx_cp + 1] if idx_cp + 1 < len(cps) else cp
+                bearing = compute_bearing_deg(prev_cp.lat, prev_cp.lon, next_cp.lat, next_cp.lon)
+
                 eval_res = evaluate_checkpoint(
                     wind_speed_mph=ws.wind_speed_mph,
                     rain_rate_in_hr=ws.rain_rate_in_hr,
@@ -228,6 +256,8 @@ class RouteAnalyzeView(APIView):
                     lat=cp.lat,
                     lon=cp.lon,
                     temperature_f=ws.temperature_f,
+                    wind_direction_deg=ws.wind_direction_deg,
+                    truck_bearing_deg=bearing,
                 )
                 # Attach segment_geometry to evaluated checkpoint for frontend map rendering
                 eval_dict = eval_res.to_dict()
@@ -270,7 +300,65 @@ class RouteAnalyzeView(APIView):
             corridor_coords=all_corridor_coords,
         )
 
-        # 8. Build structured response
+        # 8. Optimal Departure Window Finder (+0h, +3h, +6h, +12h, +24h) reusing fetched weather
+        departure_windows: list[dict[str, Any]] = []
+        for offset_h in (0, 3, 6, 12, 24):
+            cand_routes: list[dict[str, Any]] = []
+            for item in sampled_routes:
+                ws_list, _ = enrich_checkpoints_with_weather(
+                    checkpoints=item["checkpoints"],
+                    weather_mode=weather_mode,
+                    load_weight_lbs=load_weight_lbs,
+                    corridor_bounds=corridor_bounds,
+                    prefetched_weather=cluster_weather_all if weather_mode == "live" else None,
+                    hour_offset=float(offset_h),
+                )
+                r = item["raw_route"]
+                cps = item["checkpoints"]
+                win_cps = [
+                    evaluate_checkpoint(
+                        wind_speed_mph=ws.wind_speed_mph,
+                        rain_rate_in_hr=ws.rain_rate_in_hr,
+                        snow_rate_in_hr=ws.snow_rate_in_hr,
+                        load_weight_lbs=load_weight_lbs,
+                        distance_from_origin_miles=cp.milepost,
+                        segment_miles=cp.segment_miles,
+                    ).to_dict()
+                    for cp, ws in zip(cps, ws_list)
+                ]
+                cand_routes.append({
+                    "route_id": r["route_id"],
+                    "name": r["name"],
+                    "total_distance_miles": r["distance_miles"],
+                    "travel_time_seconds": r["travel_time_seconds"],
+                    "checkpoints": win_cps,
+                    "load_weight_lbs": load_weight_lbs,
+                })
+            win_rec = rank_and_recommend_routes(routes=cand_routes, load_weight_lbs=load_weight_lbs)
+            win_best = win_rec.recommended_route
+            departure_windows.append({
+                "offset_hours": offset_h,
+                "departure_time": (departure_dt + timedelta(hours=offset_h)).isoformat(),
+                "recommended_route_id": win_best.route_id,
+                "overall_route_risk": win_best.overall_route_risk.name,
+                "no_travel_miles": win_best.no_travel_miles,
+                "severe_miles": win_best.severe_miles,
+                "high_miles": win_best.high_miles,
+                "average_risk_score": win_best.average_risk_score,
+                "travel_time_formatted": win_best.travel_time_formatted,
+            })
+
+        best_window = min(
+            departure_windows,
+            key=lambda w: (w["no_travel_miles"], w["severe_miles"], w["high_miles"], w["average_risk_score"], w["offset_hours"]),
+        )
+        weight_escalated_count = sum(
+            1 for cp in rec_result.recommended_route.checkpoints if cp.weight_escalated
+        )
+        rec_drive_hrs = rec_result.recommended_route.travel_time_seconds / 3600.0
+        hos_breaks_count = int(max(0.0, rec_drive_hrs - 0.001) // 11.0) if include_hos_breaks else 0
+
+        # 9. Build structured response
         response_data = {
             "origin": {
                 "query": origin_query,
@@ -284,13 +372,19 @@ class RouteAnalyzeView(APIView):
                 "lat": d_lat,
                 "lon": d_lon,
             },
+            "waypoints": geocoded_waypoints,
             "departure_time": departure_dt.isoformat(),
             "load_weight_lbs": load_weight_lbs,
             "sample_interval_miles": interval,
             "weather_mode": weather_mode,
+            "include_hos_breaks": include_hos_breaks,
+            "hos_breaks_count": hos_breaks_count,
+            "weight_escalated_count": weight_escalated_count,
             "recommended_route_id": rec_result.recommended_route.route_id,
             "recommendation_reason": rec_result.recommended_route.recommendation_reason,
             "decision_summary": rec_result.decision_summary,
+            "optimal_departure_offset_hours": best_window["offset_hours"],
+            "departure_windows": departure_windows,
             "routes": [r.to_dict() for r in rec_result.ranked_routes],
             "heatmap": heatmap,
         }

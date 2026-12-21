@@ -99,3 +99,53 @@
 .animate-pulse-subtle {
   animation: pulseSubtle 2.5s infinite ease-in-out;
 }
+
+/* Aceternity UI Refractive Liquid Glass surfaces (ported from myportfolio) */
+.lg-surface {
+  position: relative;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(56, 189, 248, 0.05) 100%),
+    var(--lg-tint-bg, rgba(8, 12, 20, 0.62));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 20px 44px -10px rgba(0, 0, 0, 0.62),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.lg-surface[data-refract="true"] {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(56, 189, 248, 0.07) 100%),
+    var(--lg-tint-bg, rgba(8, 12, 20, 0.50));
+  border-color: rgba(255, 255, 255, 0.20);
+}
+
+.lg-surface.lg-simple {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%),
+    rgba(8, 12, 20, 0.78);
+}
+
+.lg-surface.lg-opaque {
+  background: #0b0f17;
+  border-color: #1e293b;
+}
+
+.lg-svg-host {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, rgba(30, 41, 59, 0.5) 25%, rgba(51, 65, 85, 0.7) 50%, rgba(30, 41, 59, 0.5) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite linear;
+}

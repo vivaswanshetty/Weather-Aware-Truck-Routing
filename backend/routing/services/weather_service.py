@@ -32,6 +32,7 @@ def _get_default_hourly() -> dict[str, list[Any]]:
     return {
         "time": [],
         "wind_speed_10m": [16.0] * 72,
+        "wind_direction_10m": [270.0] * 72,
         "rain": [0.0] * 72,
         "snowfall": [0.0] * 72,
         "temperature_2m": [48.0] * 72,
@@ -47,6 +48,7 @@ class WeatherSample:
     snow_rate_in_hr: float
     temperature_f: Optional[float] = None
     weather_code: Optional[int] = None
+    wind_direction_deg: Optional[float] = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -99,7 +101,7 @@ def fetch_batch_open_meteo(
         params = {
             "latitude": lats_str,
             "longitude": lons_str,
-            "hourly": "wind_speed_10m,rain,snowfall,precipitation,temperature_2m,weather_code",
+            "hourly": "wind_speed_10m,wind_direction_10m,rain,snowfall,precipitation,temperature_2m,weather_code",
             "wind_speed_unit": "mph",
             "precipitation_unit": "inch",
             "temperature_unit": "fahrenheit",
@@ -202,12 +204,16 @@ def simulate_storm_weather(
         rain = 0.01
         temp = 48.0
 
+    # Cyclonic wind direction rotating around the storm center (meteorological bearing)
+    wind_dir_deg = (math.degrees(math.atan2(d_lon, d_lat)) + 90.0) % 360.0
+
     return WeatherSample(
         wind_speed_mph=max(0.0, round(wind, 1)),
         rain_rate_in_hr=max(0.0, round(rain, 2)),
         snow_rate_in_hr=max(0.0, round(snow, 2)),
         temperature_f=round(temp, 1),
         weather_code=71 if snow > 0.5 else (61 if rain > 0.1 else 0),
+        wind_direction_deg=round(wind_dir_deg, 1),
     )
 
 
@@ -385,6 +391,7 @@ def enrich_checkpoints_with_weather(
     load_weight_lbs: float = 0.0,
     corridor_bounds: Optional[Tuple[float, float, float, float]] = None,
     prefetched_weather: Optional[dict[Tuple[float, float], dict[str, Any]]] = None,
+    hour_offset: float = 0.0,
 ) -> Tuple[list[WeatherSample], dict[Tuple[float, float], dict[str, Any]]]:
     """
     Query or simulate weather for each checkpoint at its exact arrival hour.
@@ -403,7 +410,7 @@ def enrich_checkpoints_with_weather(
     if weather_mode == "simulated_storm":
         samples: list[WeatherSample] = []
         for cp in checkpoints:
-            h = getattr(cp, "hours_from_departure", 0.0)
+            h = getattr(cp, "hours_from_departure", 0.0) + hour_offset
             sample = simulate_storm_weather(cp.lat, cp.lon, h, corridor_bounds)
             samples.append(sample)
         return samples, {}
@@ -427,16 +434,18 @@ def enrich_checkpoints_with_weather(
     for cp, c_key in zip(checkpoints, cp_cluster_map):
         hourly_data = cluster_weather.get(c_key, {})
         winds = hourly_data.get("wind_speed_10m", [])
+        wind_dirs = hourly_data.get("wind_direction_10m", [])
         rains = hourly_data.get("rain", [])
         snows = hourly_data.get("snowfall", [])
         temps = hourly_data.get("temperature_2m", [])
         codes = hourly_data.get("weather_code", [])
 
-        h = int(round(getattr(cp, "hours_from_departure", 0.0)))
+        h = int(round(getattr(cp, "hours_from_departure", 0.0) + hour_offset))
         max_h = max(0, len(winds) - 1) if winds else 47
         clamped_h = max(0, min(max_h, h))
 
         w = float(winds[clamped_h]) if clamped_h < len(winds) and winds[clamped_h] is not None else 12.0
+        w_dir = float(wind_dirs[clamped_h]) if clamped_h < len(wind_dirs) and wind_dirs[clamped_h] is not None else None
         rn = float(rains[clamped_h]) if clamped_h < len(rains) and rains[clamped_h] is not None else 0.0
         sn = float(snows[clamped_h]) if clamped_h < len(snows) and snows[clamped_h] is not None else 0.0
         tp = float(temps[clamped_h]) if clamped_h < len(temps) and temps[clamped_h] is not None else 50.0
@@ -449,6 +458,7 @@ def enrich_checkpoints_with_weather(
                 snow_rate_in_hr=round(sn, 2),
                 temperature_f=round(tp, 1),
                 weather_code=code,
+                wind_direction_deg=round(w_dir, 1) if w_dir is not None else None,
             )
         )
 

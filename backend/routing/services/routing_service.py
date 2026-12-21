@@ -253,13 +253,16 @@ def fetch_three_routes(
     origin_lon: float,
     dest_lat: float,
     dest_lon: float,
+    waypoints: Optional[list[tuple[float, float]]] = None,
 ) -> list[dict[str, Any]]:
     """
-    Generate exactly 3 distinct routes between origin and destination.
+    Generate exactly 3 distinct routes between origin and destination (with optional stops).
     Uses OSRM multi-route alternative query, supplemented with perpendicular
     waypoint corridors when needed. Results are cached in memory for sub-second repeat responses.
     """
-    cache_key = f"{origin_lat:.4f},{origin_lon:.4f}_{dest_lat:.4f},{dest_lon:.4f}"
+    wp_list = list(waypoints or [])
+    wp_key = ";".join(f"{lat:.4f},{lon:.4f}" for lat, lon in wp_list)
+    cache_key = f"{origin_lat:.4f},{origin_lon:.4f}_{wp_key}_{dest_lat:.4f},{dest_lon:.4f}"
     now = time.time()
     if cache_key in _THREE_ROUTES_CACHE:
         ts, cached_3 = _THREE_ROUTES_CACHE[cache_key]
@@ -270,8 +273,13 @@ def fetch_three_routes(
     seen_distances: set[int] = set()
     used_names: set[str] = set()
 
-    # Step 1: Query direct OSRM with alternatives=true
-    direct_coords = f"{origin_lon},{origin_lat};{dest_lon},{dest_lat}"
+    # Step 1: Query direct OSRM with alternatives=true (including any requested intermediate stops)
+    wp_coords = ";".join(f"{lon},{lat}" for lat, lon in wp_list)
+    direct_coords = (
+        f"{origin_lon},{origin_lat};{wp_coords};{dest_lon},{dest_lat}"
+        if wp_coords
+        else f"{origin_lon},{origin_lat};{dest_lon},{dest_lat}"
+    )
     raw_direct = query_osrm_single_pair(direct_coords, alternatives=3)
 
     for i, r in enumerate(raw_direct):

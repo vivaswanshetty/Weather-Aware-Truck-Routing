@@ -7,6 +7,7 @@ thresholds and commercial load weight overrides.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, asdict
 from enum import IntEnum
 from typing import Any, Optional
@@ -203,6 +204,23 @@ class CheckpointWeatherInput:
     location_name: Optional[str] = None
 
 
+def compute_bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Initial compass bearing in degrees [0, 360) from (lat1, lon1) to (lat2, lon2)."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_lon = math.radians(lon2 - lon1)
+    x = math.sin(d_lon) * math.cos(phi2)
+    y = math.cos(phi1) * math.sin(phi2) - math.sin(phi1) * math.cos(phi2) * math.cos(d_lon)
+    return (math.degrees(math.atan2(x, y)) + 360.0) % 360.0
+
+
+def compute_crosswind_mph(wind_speed_mph: float, wind_direction_deg: Optional[float], bearing_deg: Optional[float]) -> Optional[float]:
+    """Perpendicular crosswind component acting broadside on a high-profile trailer."""
+    if wind_direction_deg is None or bearing_deg is None:
+        return None
+    angle = math.radians(wind_direction_deg - bearing_deg)
+    return round(abs(float(wind_speed_mph) * math.sin(angle)), 1)
+
+
 @dataclass
 class CheckpointRiskResult:
     """Evaluated risk classification and details for a route checkpoint."""
@@ -227,6 +245,10 @@ class CheckpointRiskResult:
     hours_from_departure: float = 0.0
     segment_geometry: list[list[float]] = field(default_factory=list)
     weather_code: Optional[int] = None
+    wind_direction_deg: Optional[float] = None
+    crosswind_mph: Optional[float] = None
+    truck_bearing_deg: Optional[float] = None
+    weight_escalated: bool = False
 
     @property
     def overall_risk_label(self) -> str:
@@ -264,6 +286,8 @@ def evaluate_checkpoint(
     hours_from_departure: float = 0.0,
     segment_geometry: Optional[list[list[float]]] = None,
     weather_code: Optional[int] = None,
+    wind_direction_deg: Optional[float] = None,
+    truck_bearing_deg: Optional[float] = None,
 ) -> CheckpointRiskResult:
     """
     Evaluate weather conditions at a single checkpoint against risk thresholds
@@ -272,7 +296,10 @@ def evaluate_checkpoint(
     The overall checkpoint risk is the maximum severity among wind, rain, and snow.
     Returns a CheckpointRiskResult containing the classification and explanatory reasons.
     """
+    base_wind_risk, _ = classify_wind_risk(wind_speed_mph, 0.0)
     wind_risk, wind_reason = classify_wind_risk(wind_speed_mph, load_weight_lbs)
+    weight_escalated = int(wind_risk) > int(base_wind_risk)
+    crosswind = compute_crosswind_mph(wind_speed_mph, wind_direction_deg, truck_bearing_deg)
     rain_risk, rain_reason = classify_rain_risk(rain_rate_in_hr)
     snow_risk, snow_reason = classify_snow_risk(snow_rate_in_hr)
 
@@ -314,4 +341,8 @@ def evaluate_checkpoint(
         hours_from_departure=round(float(hours_from_departure), 2),
         segment_geometry=list(segment_geometry or []),
         weather_code=weather_code,
+        wind_direction_deg=round(float(wind_direction_deg), 1) if wind_direction_deg is not None else None,
+        crosswind_mph=crosswind,
+        truck_bearing_deg=round(float(truck_bearing_deg), 1) if truck_bearing_deg is not None else None,
+        weight_escalated=weight_escalated,
     )

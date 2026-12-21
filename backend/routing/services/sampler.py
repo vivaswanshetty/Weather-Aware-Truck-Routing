@@ -133,6 +133,7 @@ def sample_route_checkpoints(
     travel_time_seconds: float,
     departure_time: Optional[Any] = None,
     sample_interval_miles: int = 25,
+    include_hos_breaks: bool = False,
 ) -> list[RouteCheckpoint]:
     """
     Sample checkpoints along a GeoJSON coordinates path at exact mileposts:
@@ -191,9 +192,14 @@ def sample_route_checkpoints(
 
         lat, lon = interpolate_coordinate_at_distance(coordinates, scaled_cum_dists, mp)
 
-        # ETA calculation
+        # ETA calculation (optional FMCSA HOS: 10h rest after every 11h driving)
         frac = mp / dist_total
-        seconds_elapsed = frac * dur_total
+        driving_seconds = frac * dur_total
+        hos_rest_seconds = 0.0
+        if include_hos_breaks and driving_seconds > 0:
+            breaks = int(max(0.0, (driving_seconds / 3600.0) - 0.001) // 11.0)
+            hos_rest_seconds = breaks * 10.0 * 3600.0
+        seconds_elapsed = driving_seconds + hos_rest_seconds
         eta_dt = dep_dt + timedelta(seconds=seconds_elapsed)
         hours_elapsed = round(seconds_elapsed / 3600.0, 2)
 

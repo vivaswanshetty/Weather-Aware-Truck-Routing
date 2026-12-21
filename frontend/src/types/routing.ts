@@ -34,6 +34,10 @@ export interface Checkpoint {
   lon: number;
   location_name?: string | null;
   segment_geometry: [number, number][]; // [[lon, lat], ...]
+  wind_direction_deg?: number | null;
+  crosswind_mph?: number | null;
+  truck_bearing_deg?: number | null;
+  weight_escalated?: boolean;
 }
 
 export interface RouteGeometry {
@@ -86,25 +90,45 @@ export interface HeatmapData {
   points: HeatmapPoint[];
 }
 
+export interface DepartureWindow {
+  offset_hours: number;
+  departure_time: string;
+  recommended_route_id: string;
+  overall_route_risk: RiskLevelName;
+  no_travel_miles: number;
+  severe_miles: number;
+  high_miles: number;
+  average_risk_score: number;
+  travel_time_formatted: string;
+}
+
 export interface AnalyzeRequest {
   origin: string;
   destination: string;
+  waypoints?: string[];
   departure_time?: string;
   load_weight_lbs?: number;
   sample_interval_miles?: 10 | 25 | 50;
   weather_mode?: 'live' | 'simulated_storm';
+  include_hos_breaks?: boolean;
 }
 
 export interface AnalyzeResponse {
   origin: LocationPoint;
   destination: LocationPoint;
+  waypoints?: LocationPoint[];
   departure_time: string;
   load_weight_lbs: number;
   sample_interval_miles: number;
   weather_mode: 'live' | 'simulated_storm';
+  include_hos_breaks?: boolean;
+  hos_breaks_count?: number;
+  weight_escalated_count?: number;
   recommended_route_id: string;
   recommendation_reason: string;
   decision_summary: string;
+  optimal_departure_offset_hours?: number;
+  departure_windows?: DepartureWindow[];
   routes: RouteOption[];
   heatmap: HeatmapData;
 }

@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { Sidebar } from './components/Sidebar';
-import { RouteMap } from './components/RouteMap';
 import { RouteComparisonDeck } from './components/RouteComparisonDeck';
 import { ForecastSlider } from './components/ForecastSlider';
 import { RulesModal } from './components/RulesModal';
@@ -11,80 +10,165 @@ import {
   HeatmapData,
   HeatmapMetricMode,
   AnalyzeRequest,
+  AnalyzeResponse,
+  DepartureWindow,
 } from './types/routing';
 import { getRoutePresets, analyzeRoutes } from './api/routingApi';
 import { getRiskBadgeClass } from './utils/riskColors';
+import { UnitSystem, formatDistance, formatSpeed, formatWeight } from './utils/units';
 import { Truck, Map as MapIcon, Sliders, Navigation, ChevronRight } from 'lucide-react';
 
+const RouteMap = lazy(() =>
+  import('./components/RouteMap').then((m) => ({ default: m.RouteMap }))
+);
+
+const CACHE_KEY = 'spotter_last_analysis_v1';
+const UNITS_KEY = 'spotter_units_v1';
+
+function readUrlParams() {
+  if (typeof window === 'undefined') return null;
+  const p = new URLSearchParams(window.location.search);
+  return {
+    origin: p.get('from') || '',
+    destination: p.get('to') || '',
+    waypoints: p.get('stops') ? p.get('stops')!.split('|').filter(Boolean).slice(0, 2) : [],
+    loadWeight: p.get('weight') ? Math.max(10000, Math.min(80000, Number(p.get('weight')) || 42000)) : 42000,
+    interval: ([10, 25, 50].includes(Number(p.get('interval'))) ? Number(p.get('interval')) : 25) as 10 | 25 | 50,
+    weatherMode: (p.get('mode') === 'simulated_storm' ? 'simulated_storm' : 'live') as 'live' | 'simulated_storm',
+    hos: p.get('hos') === '1',
+    departure: p.get('dep') || '',
+  };
+}
+
 export default function App() {
-  // Input parameters - default to empty so greyed-out example placeholders show naturally
-  const [origin, setOrigin] = useState<string>('');
-  const [destination, setDestination] = useState<string>('');
+  const initialUrl = useMemo(() => readUrlParams(), []);
+
+  const [origin, setOrigin] = useState<string>(initialUrl?.origin || '');
+  const [destination, setDestination] = useState<string>(initialUrl?.destination || '');
+  const [waypoints, setWaypoints] = useState<string[]>(initialUrl?.waypoints || []);
   const [departureTime, setDepartureTime] = useState<string>(() => {
+    if (initialUrl?.departure) return initialUrl.departure;
     const now = new Date();
     now.setMinutes(Math.ceil(now.getMinutes() / 30) * 30, 0, 0);
     const offset = now.getTimezoneOffset();
-    const local = new Date(now.getTime() - offset * 60000);
-    return local.toISOString().slice(0, 16);
+    return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 16);
   });
-  const [loadWeight, setLoadWeight] = useState<number>(42000);
-  const [sampleInterval, setSampleInterval] = useState<10 | 25 | 50>(25);
-  const [weatherMode, setWeatherMode] = useState<'live' | 'simulated_storm'>('live');
+  const [loadWeight, setLoadWeight] = useState<number>(initialUrl?.loadWeight ?? 42000);
+  const [sampleInterval, setSampleInterval] = useState<10 | 25 | 50>(initialUrl?.interval ?? 25);
+  const [weatherMode, setWeatherMode] = useState<'live' | 'simulated_storm'>(initialUrl?.weatherMode ?? 'live');
+  const [includeHosBreaks, setIncludeHosBreaks] = useState<boolean>(initialUrl?.hos ?? false);
+  const [units, setUnits] = useState<UnitSystem>(() => {
+    try {
+      return localStorage.getItem(UNITS_KEY) === 'metric' ? 'metric' : 'imperial';
+    } catch {
+      return 'imperial';
+    }
+  });
 
-  // Response data
+  // Warm start from sessionStorage if available
+  const cached = useMemo<AnalyzeResponse | null>(() => {
+    if (initialUrl?.origin || initialUrl?.destination) return null;
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, [initialUrl]);
+
   const [presets, setPresets] = useState<CorridorPreset[]>([]);
-  const [routes, setRoutes] = useState<RouteOption[]>([]);
-  const [activeRouteId, setActiveRouteId] = useState<string>('route_1');
+  const [routes, setRoutes] = useState<RouteOption[]>(cached?.routes || []);
+  const [activeRouteId, setActiveRouteId] = useState<string>(cached?.recommended_route_id || 'route_1');
   const [selectedCheckpoint, setSelectedCheckpoint] = useState<Checkpoint | null>(null);
-  const [recommendationReason, setRecommendationReason] = useState<string | null>(null);
-  const [heatmapData, setHeatmapData] = useState<HeatmapData | undefined>(undefined);
+  const [recommendationReason, setRecommendationReason] = useState<string | null>(cached?.recommendation_reason || null);
+  const [heatmapData, setHeatmapData] = useState<HeatmapData | undefined>(cached?.heatmap);
+  const [departureWindows, setDepartureWindows] = useState<DepartureWindow[]>(cached?.departure_windows || []);
+  const [optimalOffsetHours, setOptimalOffsetHours] = useState<number | undefined>(cached?.optimal_departure_offset_hours);
+  const [hosBreaksCount, setHosBreaksCount] = useState<number>(cached?.hos_breaks_count || 0);
 
-  // Heatmap & Forecast Slider State
   const [forecastHour, setForecastHour] = useState<number>(0);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [heatmapMetric, setHeatmapMetric] = useState<HeatmapMetricMode>('risk');
 
-  // UI state
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState<boolean>(false);
   const [isRightDeckOpen, setIsRightDeckOpen] = useState<boolean>(true);
-  const [isBottomChartOpen, setIsBottomChartOpen] = useState<boolean>(() => {
-    return typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
-  });
+  const [isBottomChartOpen, setIsBottomChartOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [mobileTab, setMobileTab] = useState<'map' | 'dispatch' | 'routes'>('map');
   const abortControllerRef = useRef<AbortController | null>(null);
+  const toastTimerRef = useRef<number | undefined>(undefined);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const toggleUnits = () => {
+    setUnits((prev) => {
+      const next: UnitSystem = prev === 'imperial' ? 'metric' : 'imperial';
+      try {
+        localStorage.setItem(UNITS_KEY, next);
+      } catch {
+        // Ignore storage failure
+      }
+      return next;
+    });
+  };
 
   const activeRoute = useMemo(
     () => routes.find((r) => r.route_id === activeRouteId) || routes[0],
     [routes, activeRouteId]
   );
 
-  // Main Analyze Handler with AbortController for race-free rapid switching
+  const syncUrlParams = useCallback(
+    (req: AnalyzeRequest) => {
+      if (typeof window === 'undefined') return;
+      const p = new URLSearchParams();
+      if (req.origin) p.set('from', req.origin);
+      if (req.destination) p.set('to', req.destination);
+      if (req.waypoints && req.waypoints.length > 0) p.set('stops', req.waypoints.join('|'));
+      if (req.load_weight_lbs) p.set('weight', String(req.load_weight_lbs));
+      if (req.sample_interval_miles) p.set('interval', String(req.sample_interval_miles));
+      if (req.weather_mode && req.weather_mode !== 'live') p.set('mode', req.weather_mode);
+      if (req.include_hos_breaks) p.set('hos', '1');
+      if (departureTime) p.set('dep', departureTime);
+      window.history.replaceState({}, '', `${window.location.pathname}?${p.toString()}`);
+    },
+    [departureTime]
+  );
+
   const handleAnalyze = useCallback(
     async (customOverrides?: Partial<AnalyzeRequest>) => {
-      // Cancel previous in-flight request so fast toggling between live/storm never collides
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      if (abortControllerRef.current) abortControllerRef.current.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
       setIsLoading(true);
       setError(null);
 
-      // Default to benchmark Chicago -> Denver corridor if user left fields blank
       const targetOrigin = (customOverrides?.origin ?? origin).trim() || 'Chicago, IL';
       const targetDest = (customOverrides?.destination ?? destination).trim() || 'Denver, CO';
+      const targetStops = (customOverrides?.waypoints ?? waypoints).map((w) => w.trim()).filter(Boolean);
 
       const req: AnalyzeRequest = {
         origin: targetOrigin,
         destination: targetDest,
-        departure_time: customOverrides?.departure_time ?? (departureTime ? new Date(departureTime).toISOString() : undefined),
+        waypoints: targetStops.length > 0 ? targetStops : undefined,
+        departure_time:
+          customOverrides?.departure_time ??
+          (departureTime ? new Date(departureTime).toISOString() : undefined),
         load_weight_lbs: customOverrides?.load_weight_lbs ?? loadWeight,
         sample_interval_miles: customOverrides?.sample_interval_miles ?? sampleInterval,
         weather_mode: customOverrides?.weather_mode ?? weatherMode,
+        include_hos_breaks: customOverrides?.include_hos_breaks ?? includeHosBreaks,
       };
+
+      syncUrlParams(req);
 
       try {
         const resp = await analyzeRoutes(req, controller.signal);
@@ -93,64 +177,103 @@ export default function App() {
         setActiveRouteId(resp.recommended_route_id || resp.routes[0]?.route_id || 'route_1');
         setRecommendationReason(resp.recommendation_reason || resp.decision_summary);
         setHeatmapData(resp.heatmap);
+        setDepartureWindows(resp.departure_windows || []);
+        setOptimalOffsetHours(resp.optimal_departure_offset_hours);
+        setHosBreaksCount(resp.hos_breaks_count || 0);
         setSelectedCheckpoint(null);
         setForecastHour(0);
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify(resp));
+        } catch {
+          // Ignore quota limits
+        }
+        if ((resp.weight_escalated_count || 0) > 0) {
+          showToast(
+            `${resp.weight_escalated_count} checkpoint(s) escalated due to ${formatWeight(req.load_weight_lbs || 0, units)} load rule`
+          );
+        }
       } catch (err: unknown) {
-        if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
-          return; // Ignore superseded request
-        }
-        const msg = err instanceof Error ? err.message : 'Failed to analyze routes';
-        setError(msg);
+        if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return;
+        setError(err instanceof Error ? err.message : 'Failed to analyze routes');
       } finally {
-        if (abortControllerRef.current === controller) {
-          setIsLoading(false);
-        }
+        if (abortControllerRef.current === controller) setIsLoading(false);
       }
     },
-    [origin, destination, departureTime, loadWeight, sampleInterval, weatherMode]
+    [origin, destination, waypoints, departureTime, loadWeight, sampleInterval, weatherMode, includeHosBreaks, syncUrlParams, showToast, units]
   );
 
-  // Preset Selection Handler
   const handleSelectPreset = (preset: CorridorPreset) => {
     setOrigin(preset.origin);
     setDestination(preset.destination);
+    setWaypoints([]);
     setLoadWeight(preset.default_load_weight_lbs);
     setSampleInterval(preset.default_interval_miles);
 
     handleAnalyze({
       origin: preset.origin,
       destination: preset.destination,
+      waypoints: [],
       load_weight_lbs: preset.default_load_weight_lbs,
       sample_interval_miles: preset.default_interval_miles,
     });
   };
 
-  // Initial Load: Fetch presets and run initial Chicago -> Denver analysis in parallel
+  const handleSelectDepartureOffset = (offsetHours: number) => {
+    const base = departureTime ? new Date(departureTime) : new Date();
+    const next = new Date(base.getTime() + offsetHours * 3600 * 1000);
+    const localIso = new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    setDepartureTime(localIso);
+    setForecastHour(Math.min(48, offsetHours));
+    handleAnalyze({ departure_time: next.toISOString() });
+  };
+
+  const handleShareLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      showToast('Shareable dispatch link copied!');
+    } catch {
+      showToast('Copy URL from address bar.');
+    }
+  };
+
+  const handleCopyBrief = async () => {
+    if (!activeRoute) return;
+    const elevated = activeRoute.checkpoints.filter((c) => c.overall_risk !== 'LOW').slice(0, 5);
+    const lines = [
+      `SPOTTER DISPATCH BRIEF`,
+      `Corridor: ${origin || 'Chicago, IL'} -> ${destination || 'Denver, CO'}`,
+      `Route: ${activeRoute.name} (${formatDistance(activeRoute.total_distance_miles, units)}, ${activeRoute.travel_time_formatted})`,
+      `Load: ${formatWeight(loadWeight, units)}${includeHosBreaks ? ` | HOS Breaks: ${hosBreaksCount}x 10h` : ''}`,
+      `Overall Risk: ${activeRoute.overall_route_risk} (Score ${activeRoute.average_risk_score.toFixed(2)}/5)`,
+      recommendationReason ? `Advisory: ${recommendationReason}` : '',
+      elevated.length
+        ? `Key Hazards:\n${elevated.map((c) => `  - ${formatDistance(c.milepost, units)}: ${c.overall_risk} | Wind ${formatSpeed(c.wind_speed_mph, units)}${c.crosswind_mph != null ? ` (Xwind ${formatSpeed(c.crosswind_mph, units)})` : ''}`).join('\n')}`
+        : 'Key Hazards: None (Clear conditions)',
+    ].filter(Boolean);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showToast('Driver dispatch brief copied!');
+    } catch {
+      showToast('Clipboard unavailable.');
+    }
+  };
+
   useEffect(() => {
     let isMounted = true;
-
     async function init() {
       const presetsPromise = getRoutePresets()
         .then((pResp) => {
-          if (isMounted && pResp?.presets) {
-            setPresets(pResp.presets);
-          }
+          if (isMounted && pResp?.presets) setPresets(pResp.presets);
         })
         .catch(() => {});
-
-      const analyzePromise = handleAnalyze();
-
-      await Promise.all([presetsPromise, analyzePromise]);
+      await Promise.all([presetsPromise, handleAnalyze()]);
     }
-
     init();
-
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // Periodic client keep-alive ping to ensure backend stays warm while recording or testing
   useEffect(() => {
     const interval = setInterval(() => {
       getRoutePresets().catch(() => {});
@@ -160,7 +283,7 @@ export default function App() {
 
   return (
     <div className="flex flex-col w-screen h-screen overflow-hidden bg-[#070b11] font-sans antialiased">
-      {/* Mobile Top App Bar with 3-Segmented Switcher (visible only on screens < lg) */}
+      {/* Mobile Top App Bar */}
       <header className="lg:hidden h-11 bg-[#0b0f17] border-b border-slate-800 flex items-center justify-between px-3 shrink-0 z-40 select-none">
         <div className="flex items-center gap-1.5">
           <div className="bg-sky-500/10 border border-sky-500/20 p-1 rounded text-sky-400">
@@ -169,52 +292,28 @@ export default function App() {
           <span className="font-bold text-xs text-white tracking-tight">SPOTTER</span>
         </div>
 
-        {/* Mobile Tab Control */}
         <div className="flex bg-[#070b11] p-0.5 rounded border border-slate-800 text-[11px] font-mono">
-          <button
-            onClick={() => setMobileTab('map')}
-            className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer ${
-              mobileTab === 'map'
-                ? 'bg-sky-600 text-white font-bold shadow'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <MapIcon className="w-3 h-3" />
-            <span>Map</span>
-          </button>
-          <button
-            onClick={() => setMobileTab('dispatch')}
-            className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer ${
-              mobileTab === 'dispatch'
-                ? 'bg-sky-600 text-white font-bold shadow'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Sliders className="w-3 h-3" />
-            <span>Dispatch</span>
-          </button>
-          <button
-            onClick={() => setMobileTab('routes')}
-            className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer ${
-              mobileTab === 'routes'
-                ? 'bg-sky-600 text-white font-bold shadow'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <Navigation className="w-3 h-3" />
-            <span>Routes</span>
-          </button>
+          {(['map', 'dispatch', 'routes'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setMobileTab(tab)}
+              className={`px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer capitalize ${
+                mobileTab === tab ? 'bg-sky-600 text-white font-bold shadow' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {tab === 'map' && <MapIcon className="w-3 h-3" />}
+              {tab === 'dispatch' && <Sliders className="w-3 h-3" />}
+              {tab === 'routes' && <Navigation className="w-3 h-3" />}
+              <span>{tab}</span>
+            </button>
+          ))}
         </div>
       </header>
 
-      {/* Main Responsive Body Container */}
       <div className="flex-1 flex flex-col lg:flex-row w-full h-[calc(100vh-44px)] lg:h-full overflow-hidden">
-        {/* Left Dispatch Control Panel & Checkpoint Telemetry Table */}
         <div
           className={`h-full ${
-            mobileTab === 'dispatch'
-              ? 'flex flex-col w-full h-full'
-              : 'hidden lg:flex lg:w-[360px]'
+            mobileTab === 'dispatch' ? 'flex flex-col w-full h-full' : 'hidden lg:flex lg:w-[360px]'
           }`}
         >
           <Sidebar
@@ -222,6 +321,8 @@ export default function App() {
             setOrigin={setOrigin}
             destination={destination}
             setDestination={setDestination}
+            waypoints={waypoints}
+            setWaypoints={setWaypoints}
             departureTime={departureTime}
             setDepartureTime={setDepartureTime}
             loadWeight={loadWeight}
@@ -230,6 +331,11 @@ export default function App() {
             setSampleInterval={setSampleInterval}
             weatherMode={weatherMode}
             setWeatherMode={setWeatherMode}
+            includeHosBreaks={includeHosBreaks}
+            setIncludeHosBreaks={setIncludeHosBreaks}
+            hosBreaksCount={hosBreaksCount}
+            units={units}
+            onToggleUnits={toggleUnits}
             presets={presets}
             onSelectPreset={(p) => {
               handleSelectPreset(p);
@@ -249,34 +355,50 @@ export default function App() {
               setMobileTab('map');
             }}
             onOpenRulesModal={() => setIsRulesModalOpen(true)}
+            onNotify={showToast}
           />
         </div>
 
-        {/* Main Map View Area */}
         <main
           className={`relative flex-1 h-full overflow-hidden bg-[#070b11] ${
             mobileTab === 'map' ? 'block' : 'hidden lg:block'
           }`}
         >
-          <RouteMap
-            routes={routes}
-            activeRouteId={activeRouteId}
-            onSelectRoute={setActiveRouteId}
-            selectedCheckpoint={selectedCheckpoint}
-            onSelectCheckpoint={setSelectedCheckpoint}
-            forecastHour={forecastHour}
-            showHeatmap={showHeatmap}
-            heatmapMetric={heatmapMetric}
-            heatmapData={heatmapData}
-            isRightDeckOpen={isRightDeckOpen}
-            isBottomChartOpen={isBottomChartOpen}
-            mobileTab={mobileTab}
-            isLoading={isLoading}
-            error={error}
-            onRetry={() => handleAnalyze()}
-          />
+          <Suspense
+            fallback={
+              <div className="w-full h-full flex items-center justify-center bg-[#070b11] text-xs font-mono text-slate-400">
+                Loading map engine...
+              </div>
+            }
+          >
+            <RouteMap
+              routes={routes}
+              activeRouteId={activeRouteId}
+              onSelectRoute={setActiveRouteId}
+              selectedCheckpoint={selectedCheckpoint}
+              onSelectCheckpoint={setSelectedCheckpoint}
+              forecastHour={forecastHour}
+              showHeatmap={showHeatmap}
+              heatmapMetric={heatmapMetric}
+              heatmapData={heatmapData}
+              isRightDeckOpen={isRightDeckOpen}
+              isBottomChartOpen={isBottomChartOpen}
+              mobileTab={mobileTab}
+              isLoading={isLoading}
+              error={error}
+              onRetry={() => handleAnalyze()}
+              units={units}
+              onRouteFromHere={(place) => {
+                setOrigin(place);
+                handleAnalyze({ origin: place });
+              }}
+              onRouteToHere={(place) => {
+                setDestination(place);
+                handleAnalyze({ destination: place });
+              }}
+            />
+          </Suspense>
 
-          {/* Floating Top-Right 3-Route Comparison Deck (Desktop only) */}
           <div className="hidden lg:block">
             <RouteComparisonDeck
               routes={routes}
@@ -285,10 +407,16 @@ export default function App() {
               recommendationReason={recommendationReason}
               isOpen={isRightDeckOpen}
               onToggleOpen={() => setIsRightDeckOpen((prev) => !prev)}
+              isLoading={isLoading}
+              departureWindows={departureWindows}
+              optimalOffsetHours={optimalOffsetHours}
+              onSelectDepartureOffset={handleSelectDepartureOffset}
+              onShareLink={handleShareLink}
+              onCopyBrief={handleCopyBrief}
+              units={units}
             />
           </div>
 
-          {/* Floating Bottom Corridor Timeline & Weather Profile Bar */}
           <ForecastSlider
             forecastHour={forecastHour}
             onForecastHourChange={setForecastHour}
@@ -303,9 +431,16 @@ export default function App() {
             isChartOpen={isBottomChartOpen}
             onToggleChartOpen={() => setIsBottomChartOpen((prev) => !prev)}
           />
+
+          {/* Toast Feedback Banner */}
+          {toast && (
+            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-[#0e1420]/95 backdrop-blur-xl border border-sky-400/50 text-sky-200 text-xs font-mono shadow-2xl pointer-events-none">
+              {toast}
+            </div>
+          )}
         </main>
 
-        {/* Mobile Full-Screen Routes Deck (Visible only when mobileTab === 'routes' on screens < lg) */}
+        {/* Mobile Full-Screen Routes Deck */}
         {mobileTab === 'routes' && (
           <div className="lg:hidden flex-1 h-full w-full bg-[#070b11] p-3 overflow-y-auto z-30">
             <div className="max-w-md mx-auto space-y-3 pb-8">
@@ -331,7 +466,6 @@ export default function App() {
 
               {routes.map((route, idx) => {
                 const isSelected = route.route_id === activeRouteId;
-                const isRec = route.is_recommended;
                 return (
                   <div
                     key={route.route_id}
@@ -348,7 +482,7 @@ export default function App() {
                     <div className="flex items-center justify-between mb-1.5">
                       <div className="flex items-center gap-1.5">
                         <span className="text-sky-400 font-mono font-bold text-xs">#{idx + 1}</span>
-                        {isRec && (
+                        {route.is_recommended && (
                           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold uppercase">
                             Recommended
                           </span>
@@ -361,30 +495,11 @@ export default function App() {
                     </div>
 
                     <div className="flex items-center justify-between text-xs font-mono text-slate-300 mb-2">
-                      <span>{route.total_distance_miles.toFixed(1)} mi</span>
+                      <span>{formatDistance(route.total_distance_miles, units)}</span>
                       <span>•</span>
                       <span>{route.travel_time_formatted}</span>
                       <span>•</span>
                       <span className="text-slate-400">Risk: {route.average_risk_score.toFixed(2)}/5.0</span>
-                    </div>
-
-                    {/* Mileage breakdown bar */}
-                    <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-800">
-                      {route.low_miles > 0 && (
-                        <div style={{ width: `${(route.low_miles / route.total_distance_miles) * 100}%` }} className="bg-emerald-500" />
-                      )}
-                      {route.moderate_miles > 0 && (
-                        <div style={{ width: `${(route.moderate_miles / route.total_distance_miles) * 100}%` }} className="bg-amber-500" />
-                      )}
-                      {route.high_miles > 0 && (
-                        <div style={{ width: `${(route.high_miles / route.total_distance_miles) * 100}%` }} className="bg-orange-500" />
-                      )}
-                      {route.severe_miles > 0 && (
-                        <div style={{ width: `${(route.severe_miles / route.total_distance_miles) * 100}%` }} className="bg-rose-500" />
-                      )}
-                      {route.no_travel_miles > 0 && (
-                        <div style={{ width: `${(route.no_travel_miles / route.total_distance_miles) * 100}%` }} className="bg-fuchsia-600" />
-                      )}
                     </div>
 
                     <button
@@ -393,7 +508,7 @@ export default function App() {
                         setActiveRouteId(route.route_id);
                         setMobileTab('map');
                       }}
-                      className="mt-2.5 w-full py-1 text-center rounded bg-slate-800 hover:bg-slate-700 text-sky-400 font-mono text-xs flex items-center justify-center gap-1 cursor-pointer"
+                      className="mt-1 w-full py-1 text-center rounded bg-slate-800 hover:bg-slate-700 text-sky-400 font-mono text-xs flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <span>Select & View on Map</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -406,7 +521,6 @@ export default function App() {
         )}
       </div>
 
-      {/* Modal: Official Risk Rules Reference */}
       <RulesModal isOpen={isRulesModalOpen} onClose={() => setIsRulesModalOpen(false)} />
     </div>
   );

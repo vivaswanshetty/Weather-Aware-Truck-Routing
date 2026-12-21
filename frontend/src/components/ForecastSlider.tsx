@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { HeatmapMetricMode, Checkpoint } from '../types/routing';
 import { RISK_COLORS, getRiskHex, formatTimestamp } from '../utils/riskColors';
+import { LiquidGlass } from './LiquidGlass';
 
 interface ForecastSliderProps {
   forecastHour: number;
@@ -97,14 +98,21 @@ export const ForecastSlider: React.FC<ForecastSliderProps> = ({
   };
 
   return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-4xl bg-[#0b0f17]/95 backdrop-blur-md border border-slate-800/90 rounded-lg shadow-2xl text-slate-100 flex flex-col overflow-hidden">
+    <LiquidGlass
+      radius={12}
+      bevelDepth={12}
+      scale={28}
+      aberration={2}
+      tint={0.62}
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-4xl text-slate-100 flex flex-col overflow-hidden"
+    >
       {/* Top Strip: Interactive Checkpoint Weather & Risk Profile Chart */}
       {checkpoints.length > 0 && isChartOpen && (
-        <div className="px-3 pt-2 pb-1.5 border-b border-slate-800/70 bg-[#0e1420]/60 relative">
-          <div className="flex items-center justify-between text-[10px] uppercase font-mono text-slate-400 mb-1">
+        <div className="px-3 pt-2 pb-1.5 border-b border-white/10 bg-black/20 relative">
+          <div className="flex items-center justify-between text-[10px] uppercase font-mono text-slate-300 mb-1">
             <span className="flex items-center gap-1.5 tracking-wider">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-              Corridor Wind & Risk Profile (Mile 0 → {checkpoints[checkpoints.length - 1]?.milepost.toFixed(0)} mi)
+              Corridor Radar Forecast vs. Arrival Risk ({checkpoints[checkpoints.length - 1]?.milepost.toFixed(0)} mi)
             </span>
             <div className="flex items-center gap-2">
               {hoveredCp ? (
@@ -312,6 +320,6 @@ export const ForecastSlider: React.FC<ForecastSliderProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </LiquidGlass>
   );
 };

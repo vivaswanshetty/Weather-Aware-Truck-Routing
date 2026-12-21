@@ -207,6 +207,10 @@ def summarize_route(
                         hours_from_departure=float(cp.get("hours_from_departure", 0.0)),
                         segment_geometry=list(cp.get("segment_geometry", [])),
                         weather_code=cp.get("weather_code"),
+                        wind_direction_deg=cp.get("wind_direction_deg"),
+                        crosswind_mph=cp.get("crosswind_mph"),
+                        truck_bearing_deg=cp.get("truck_bearing_deg"),
+                        weight_escalated=bool(cp.get("weight_escalated", False)),
                     )
                 )
             else:
@@ -231,6 +235,8 @@ def summarize_route(
                     hours_from_departure=float(cp.get("hours_from_departure", 0.0)),
                     segment_geometry=list(cp.get("segment_geometry", [])),
                     weather_code=cp.get("weather_code"),
+                    wind_direction_deg=cp.get("wind_direction_deg"),
+                    truck_bearing_deg=cp.get("truck_bearing_deg"),
                 )
                 evaluated_checkpoints.append(evaluated)
 
