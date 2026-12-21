@@ -18,6 +18,7 @@ import {
   BedDouble,
   Sliders,
   List,
+  ArrowLeft,
 } from 'lucide-react';
 import { PlaceAutocomplete } from './PlaceAutocomplete';
 import {
@@ -213,16 +214,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <div>
             <div className="font-bold text-xs tracking-tight text-white flex items-center gap-1.5">
-              <span>SPOTTER DISPATCH</span>
+              <span>SPOTTER</span>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             </div>
-            <p className="text-[10px] font-mono text-slate-500 tracking-wider uppercase">
-              OSRM + METEO + NWS
+            <p className="text-[9px] font-mono text-slate-500 tracking-wider uppercase">
+              DISPATCH
             </p>
           </div>
         </button>
 
         <div className="flex items-center gap-1">
+          {onGoHome && (
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="text-[10px] font-mono h-6 px-1.5 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 flex items-center gap-1 cursor-pointer transition-colors"
+              title="Return to 3D Globe & Services Home"
+            >
+              <ArrowLeft className="w-3 h-3" />
+              <span>Home</span>
+            </button>
+          )}
           <button
             onClick={onToggleUnits}
             className="text-[10px] font-mono h-6 px-1.5 rounded bg-[#111827] hover:bg-slate-800 text-slate-300 border border-slate-700/80 cursor-pointer"

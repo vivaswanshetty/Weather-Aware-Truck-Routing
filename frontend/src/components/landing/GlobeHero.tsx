@@ -341,12 +341,17 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
           style={{ opacity: navAlpha }}
         >
           <a href="#top" className="inline-flex items-center gap-2.5 group">
-            <svg width="56" height="24" viewBox="0 0 71 31" fill="none" aria-label="Spotter KV">
-              <path d="M0 0h9.4v12.8L22.6 0h11.6L19.1 14.5 35.1 31H23.1L9.4 16.4V31H0V0z" fill="#f8fafc" />
-              <path d="M36.4 0h10.2l9.2 21.8L65 0h6L59.9 31h-8.4L36.4 0z" fill="#38bdf8" />
-            </svg>
-            <span className="font-mono text-[10px] tracking-[0.2em] text-slate-400 uppercase hidden sm:inline">
-              SPOTTER FREIGHT
+            <div className="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-400/40 flex items-center justify-center shadow-[0_0_20px_rgba(56,189,248,0.25)]">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-label="Spotter logo">
+                <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+                <path d="M15 18H9" />
+                <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+                <circle cx="17" cy="18" r="2" />
+                <circle cx="7" cy="18" r="2" />
+              </svg>
+            </div>
+            <span className="font-anton text-[20px] tracking-[0.06em] text-white uppercase leading-none">
+              SPOTTER
             </span>
           </a>
 

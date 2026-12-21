@@ -17,7 +17,7 @@ import {
 import { getRoutePresets, analyzeRoutes } from './api/routingApi';
 import { getRiskBadgeClass } from './utils/riskColors';
 import { UnitSystem, formatDistance, formatSpeed, formatWeight } from './utils/units';
-import { Truck, Map as MapIcon, Sliders, Navigation, ChevronRight } from 'lucide-react';
+import { Map as MapIcon, Sliders, Navigation, ChevronRight, ArrowLeft } from 'lucide-react';
 
 const RouteMap = lazy(() =>
   import('./components/RouteMap').then((m) => ({ default: m.RouteMap }))
@@ -136,6 +136,7 @@ export default function App() {
     (req: AnalyzeRequest) => {
       if (typeof window === 'undefined') return;
       const p = new URLSearchParams();
+      p.set('view', 'dispatch');
       if (req.origin) p.set('from', req.origin);
       if (req.destination) p.set('to', req.destination);
       if (req.waypoints && req.waypoints.length > 0) p.set('stops', req.waypoints.join('|'));
@@ -290,12 +291,21 @@ export default function App() {
     return () => clearInterval(interval);
   }, [view]);
 
+  useEffect(() => {
+    const onPopState = () => {
+      const p = new URLSearchParams(window.location.search);
+      setView(p.get('view') === 'dispatch' || p.get('from') || p.get('to') ? 'dispatch' : 'landing');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   if (view === 'landing') {
     return (
       <LandingPage
         onLaunchDispatch={() => {
           window.scrollTo(0, 0);
-          window.history.replaceState({}, '', `${window.location.pathname}?view=dispatch`);
+          window.history.pushState({ view: 'dispatch' }, '', `${window.location.pathname}?view=dispatch`);
           setView('dispatch');
         }}
       />
@@ -307,10 +317,19 @@ export default function App() {
       {/* Mobile Top App Bar */}
       <header className="lg:hidden h-11 bg-[#0b0f17] border-b border-slate-800 flex items-center justify-between px-3 shrink-0 z-40 select-none">
         <div className="flex items-center gap-1.5">
-          <div className="bg-sky-500/10 border border-sky-500/20 p-1 rounded text-sky-400">
-            <Truck className="w-3.5 h-3.5" />
-          </div>
-          <span className="font-bold text-xs text-white tracking-tight">SPOTTER</span>
+          <button
+            onClick={() => {
+              window.history.pushState({ view: 'landing' }, '', window.location.pathname);
+              window.scrollTo(0, 0);
+              setView('landing');
+            }}
+            className="h-7 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] font-mono flex items-center gap-1 cursor-pointer"
+            title="Back to Home"
+          >
+            <ArrowLeft className="w-3 h-3 text-sky-400" />
+            <span>Home</span>
+          </button>
+          <span className="font-bold text-xs text-white tracking-tight hidden sm:inline">SPOTTER</span>
         </div>
 
         <div className="flex bg-[#070b11] p-0.5 rounded border border-slate-800 text-[11px] font-mono">
@@ -378,7 +397,7 @@ export default function App() {
             onOpenRulesModal={() => setIsRulesModalOpen(true)}
             onNotify={showToast}
             onGoHome={() => {
-              window.history.replaceState({}, '', window.location.pathname);
+              window.history.pushState({ view: 'landing' }, '', window.location.pathname);
               window.scrollTo(0, 0);
               setView('landing');
             }}
