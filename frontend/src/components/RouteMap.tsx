@@ -1108,11 +1108,13 @@ export const RouteMap: React.FC<RouteMapProps> = ({
         </div>
       )}
 
-      {/* Deep-space atmospheric horizon vignette when in 3D view */}
+      {/* Kvline curved cobalt planet-edge glow / Stormbeam alert beacon when in 3D view */}
       {is3dView && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-28 z-[5] bg-gradient-to-b from-[#030712]/90 via-[#030712]/40 to-transparent"
+          className={`pointer-events-none absolute inset-x-0 top-0 h-36 z-[5] transition-all duration-700 ${
+            activeRoute?.overall_route_risk === 'NO_TRAVEL' ? 'horizon-glow-storm' : 'horizon-glow-cobalt'
+          }`}
         />
       )}
 

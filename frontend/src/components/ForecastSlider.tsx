@@ -134,9 +134,9 @@ export const ForecastSlider: React.FC<ForecastSliderProps> = ({
             </div>
           </div>
 
-          {/* Bar Chart Container */}
+          {/* Bar Chart Container (Stormbeam bar-grow animated histogram) */}
           <div className="relative h-10 w-full flex items-end gap-[2px] pt-1">
-            {checkpoints.map((cp) => {
+            {checkpoints.map((cp, idx) => {
               const isSelected = selectedCheckpoint?.index === cp.index;
               const isHovered = hoveredCp?.index === cp.index;
               const heightPct = Math.max(16, (cp.wind_speed_mph / maxWind) * 100);
@@ -144,17 +144,18 @@ export const ForecastSlider: React.FC<ForecastSliderProps> = ({
 
               return (
                 <div
-                  key={cp.index}
+                  key={`${cp.index}-${checkpoints.length}`}
                   onClick={() => onSelectCheckpoint?.(cp)}
                   onMouseEnter={() => setHoveredCp(cp)}
                   onMouseLeave={() => setHoveredCp(null)}
-                  className={`flex-1 rounded-t-xs transition-all cursor-pointer relative group ${
+                  className={`flex-1 rounded-t-xs transition-all cursor-pointer relative group animate-bar-grow ${
                     isSelected ? 'ring-2 ring-white z-10' : ''
                   }`}
                   style={{
                     height: `${heightPct}%`,
                     backgroundColor: color,
                     opacity: isHovered || isSelected ? 1 : 0.85,
+                    animationDelay: `${Math.min(idx * 14, 420)}ms`,
                   }}
                   title={`Mile ${cp.milepost.toFixed(1)}: ${cp.wind_speed_mph.toFixed(0)} mph wind • ${cp.overall_risk}`}
                 />

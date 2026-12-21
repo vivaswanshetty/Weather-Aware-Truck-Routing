@@ -167,11 +167,22 @@ export const LiquidGlass: React.FC<LiquidGlassProps> = ({
         ? 'lg-surface lg-opaque'
         : 'lg-surface';
 
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = rootRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      el.style.setProperty('--lg-mx', `${Math.round(e.clientX - rect.left)}px`);
+      el.style.setProperty('--lg-my', `${Math.round(e.clientY - rect.top)}px`);
+    }
+    rest.onMouseMove?.(e);
+  };
+
   return (
     <div
       ref={rootRef}
       data-refract={mode === 'pending' && filter ? 'true' : 'false'}
       className={`${modeClass} ${className}`.trim()}
+      onMouseMove={handleMouseMove}
       style={{
         ['--lg-tint-bg' as string]: `rgb(${tintRgb} / ${tint})`,
         borderRadius: radius,

@@ -100,43 +100,137 @@
   animation: pulseSubtle 2.5s infinite ease-in-out;
 }
 
-/* Aceternity UI Refractive Liquid Glass surfaces (ported from myportfolio) */
+/* MotionSites Fusion Tokens: Stormcast + Facet + Kvline + Stormbeam */
+:root {
+  --e-out: cubic-bezier(.16, 1, .3, 1);
+  --e-soft: cubic-bezier(.22, .61, .36, 1);
+  --kv-cobalt: #2f63ff;
+  --obsidian: #04121b;
+  --storm-navy: #080a19;
+}
+
+/* Aceternity UI Refractive Liquid Glass + Facet obsidian + Stormcast specular sheen */
 .lg-surface {
   position: relative;
+  overflow: hidden;
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 45%, rgba(56, 189, 248, 0.05) 100%),
-    var(--lg-tint-bg, rgba(8, 12, 20, 0.62));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.03) 40%, rgba(47, 99, 255, 0.05) 100%),
+    var(--lg-tint-bg, rgba(4, 18, 27, 0.62));
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    0 20px 44px -10px rgba(0, 0, 0, 0.62),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 1px 0 rgba(255, 255, 255, 0.07);
+    0 24px 52px -12px rgba(0, 0, 0, 0.72),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Facet cursor-reactive specular rim light */
+.lg-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(
+    280px circle at var(--lg-mx, 50%) var(--lg-my, 20%),
+    rgba(169, 188, 255, 0.16),
+    rgba(255, 255, 255, 0.04) 45%,
+    transparent 72%
+  );
+  transition: opacity 0.25s ease;
+}
+
+.lg-surface:hover::before {
+  opacity: 1;
+}
+
+/* Stormcast diagonal glass sheen sweep on entrance */
+.lg-surface::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.14) 50%, transparent 100%);
+  transform: translateX(-160%) skewX(-18deg);
+  animation: lg-sheen 1.2s var(--e-soft) 0.45s 1 both;
+}
+
+.lg-surface > * {
+  position: relative;
+  z-index: 2;
 }
 
 .lg-surface[data-refract="true"] {
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(56, 189, 248, 0.07) 100%),
-    var(--lg-tint-bg, rgba(8, 12, 20, 0.50));
-  border-color: rgba(255, 255, 255, 0.20);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 42%, rgba(47, 99, 255, 0.08) 100%),
+    var(--lg-tint-bg, rgba(4, 18, 27, 0.50));
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .lg-surface.lg-simple {
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%),
-    rgba(8, 12, 20, 0.78);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 100%),
+    rgba(4, 18, 27, 0.80);
 }
 
 .lg-surface.lg-opaque {
-  background: #0b0f17;
+  background: #080a19;
   border-color: #1e293b;
 }
 
 .lg-svg-host {
-  position: absolute;
+  position: absolute !important;
   width: 0;
   height: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+@keyframes lg-sheen {
+  0% { transform: translateX(-160%) skewX(-18deg); }
+  100% { transform: translateX(380%) skewX(-18deg); }
+}
+
+@keyframes bar-grow {
+  0% { transform: scaleY(0); opacity: 0.2; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+
+.animate-bar-grow {
+  transform-origin: bottom;
+  animation: bar-grow 0.6s var(--e-out) both;
+}
+
+@keyframes fade-up {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.55s var(--e-out) both;
+}
+
+/* Kvline curved cobalt planet-edge glow & Stormbeam severe-alert horizon pulse */
+.horizon-glow-cobalt {
+  background: radial-gradient(
+    75% 120% at 50% 0%,
+    rgba(47, 99, 255, 0.42) 0%,
+    rgba(56, 189, 248, 0.16) 36%,
+    rgba(4, 18, 27, 0) 76%
+  );
+}
+
+.horizon-glow-storm {
+  background: radial-gradient(
+    75% 120% at 50% 0%,
+    rgba(239, 68, 68, 0.42) 0%,
+    rgba(217, 70, 239, 0.16) 38%,
+    rgba(8, 10, 25, 0) 76%
+  );
 }
 
 @keyframes shimmer {

@@ -111,7 +111,9 @@ export const RouteComparisonDeck: React.FC<RouteComparisonDeckProps> = ({
       scale={32}
       aberration={2.5}
       tint={0.62}
-      className="absolute top-4 right-4 z-20 w-[374px] max-w-[calc(100vw-32px)] text-slate-100 flex flex-col overflow-hidden"
+      className={`absolute top-4 right-4 z-20 w-[374px] max-w-[calc(100vw-32px)] text-slate-100 flex flex-col overflow-hidden ${
+        !isAdvised ? '!border-rose-500/50 shadow-[0_0_40px_-10px_rgba(239,68,68,0.45)]' : ''
+      }`}
     >
       {/* Top Header */}
       <div className="p-3 border-b border-white/10">
@@ -240,7 +242,8 @@ export const RouteComparisonDeck: React.FC<RouteComparisonDeckProps> = ({
             <div
               key={route.route_id}
               onClick={() => onSelectRoute(route.route_id)}
-              className={`rounded-md p-2.5 border transition-all cursor-pointer ${
+              style={{ animationDelay: `${idx * 70}ms` }}
+              className={`rounded-md p-2.5 border transition-all cursor-pointer animate-fade-up ${
                 isSelected
                   ? 'bg-sky-950/45 border-sky-400/80 shadow-md ring-1 ring-sky-400/30'
                   : 'bg-black/25 border-white/10 hover:bg-white/5 hover:border-white/20'
