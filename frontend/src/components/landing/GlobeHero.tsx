@@ -103,11 +103,57 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
     scene.add(rimLight);
 
     const earthGroup = new THREE.Group();
-    // Slight realistic axial tilt leaning North Pole gently toward viewer
     earthGroup.rotation.x = 0.24;
-    // Start centered on North America / Atlantic corridor (~-65° lon facing camera +Z)
     earthGroup.rotation.y = Math.PI * 0.14;
     scene.add(earthGroup);
+
+    // Interactive cursor/touch drag rotation with smooth inertia
+    const drag = {
+      active: false,
+      lastX: 0,
+      lastY: 0,
+      velX: 0,
+      velY: 0,
+      rotY: Math.PI * 0.14,
+      rotX: 0.24,
+    };
+
+    const onDown = (e: PointerEvent) => {
+      drag.active = true;
+      drag.lastX = e.clientX;
+      drag.lastY = e.clientY;
+      drag.velX = 0;
+      drag.velY = 0;
+      mount.style.cursor = 'grabbing';
+      try {
+        mount.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure on synthetic events
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!drag.active) return;
+      const dx = e.clientX - drag.lastX;
+      const dy = e.clientY - drag.lastY;
+      drag.lastX = e.clientX;
+      drag.lastY = e.clientY;
+      drag.velX = dx * 0.0055;
+      drag.velY = dy * 0.0045;
+      drag.rotY += drag.velX;
+      drag.rotX = Math.max(-0.85, Math.min(0.85, drag.rotX + drag.velY));
+    };
+
+    const onUp = () => {
+      drag.active = false;
+      mount.style.cursor = 'grab';
+    };
+
+    mount.style.cursor = 'grab';
+    mount.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
 
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
@@ -263,9 +309,19 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
       const e = edgeRef.current;
       if (e >= -0.1) {
         const t = (now - t0) / 1000;
+        if (!drag.active) {
+          drag.rotY += drag.velX;
+          drag.rotX = Math.max(-0.85, Math.min(0.85, drag.rotX + drag.velY));
+          drag.velX *= 0.94;
+          drag.velY *= 0.94;
+          if (!reduced && Math.abs(drag.velX) < 0.0006) {
+            // Calm continuous Earth rotation resumes smoothly after dragging
+            drag.rotY += 0.00075;
+          }
+        }
+        earthGroup.rotation.y = drag.rotY;
+        earthGroup.rotation.x = drag.rotX;
         if (!reduced) {
-          // Real Earth rotates left-to-right slowly (~1 turn / 140s)
-          earthGroup.rotation.y = Math.PI * 0.14 + t * 0.048;
           pulses.forEach((pulse, i) => {
             const p = (t * 0.24 + i * 0.19) % 1;
             pulse.position.copy(arcCurves[i].getPoint(p));
@@ -280,6 +336,10 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', positionGlobe);
+      mount.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       blueTex.dispose();
       nightTex.dispose();
       bumpTex.dispose();
@@ -318,18 +378,18 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
         }}
       />
 
-      {/* ONE Real Rotating 3D Earth (NASA Blue + Black Marble + glowing route arcs) */}
+      {/* ONE Real Interactive Rotating 3D Earth (drag to spin with inertia!) */}
       <div
         ref={mountRef}
-        className="absolute inset-0 w-full h-full pointer-events-none"
+        className="absolute inset-0 w-full h-full pointer-events-auto touch-pan-y"
         style={{ opacity: 0.45 + 0.55 * Math.max(0, Math.min(1, edgeProgress / 0.7)) }}
       />
 
-      {/* Hero Frame */}
-      <div className="relative z-10 h-full max-w-[1440px] mx-auto px-6 md:px-14 flex flex-col justify-between py-8 md:py-10">
+      {/* Hero Frame (pointer-events-none so dragging the Earth works everywhere except buttons/links) */}
+      <div className="relative z-10 h-full max-w-[1440px] mx-auto px-6 md:px-14 flex flex-col justify-between py-8 md:py-10 pointer-events-none">
         {/* Top Row: Spotter Logo Mark + Vertical Mono Nav */}
         <div
-          className="flex items-start justify-between transition-opacity duration-150"
+          className="flex items-start justify-between transition-opacity duration-150 pointer-events-auto"
           style={{ opacity: navAlpha }}
         >
           <a href="#top" className="inline-flex items-center gap-2.5 group">
@@ -405,7 +465,7 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
             Real-time storm radar, load-adjusted rollover analysis, and 3-corridor dispatch routing — run as one command network.
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3.5 kv-fade-up" style={{ animationDelay: '920ms' }}>
+          <div className="mt-6 flex flex-wrap items-center gap-3.5 kv-fade-up pointer-events-auto" style={{ animationDelay: '920ms' }}>
             <button
               onClick={onLaunchDispatch}
               className="h-10 md:h-11 px-6 rounded-full bg-[#2f63ff] hover:bg-sky-500 text-white font-mono text-[11.5px] tracking-[0.11em] uppercase transition-all shadow-[0_0_32px_rgba(47,99,255,0.5)] cursor-pointer"
@@ -427,7 +487,7 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
           style={{ opacity: Math.max(0, navAlpha - 0.1) }}
         >
           <span>SCROLL TO EXPLORE ↓</span>
-          <span className="hidden sm:inline">LIVE 3D EARTH • ROTATING CORRIDOR NETWORK</span>
+          <span className="hidden sm:inline">DRAG TO SPIN 3D EARTH • SCROLL TO EXPLORE</span>
         </div>
       </div>
     </section>
