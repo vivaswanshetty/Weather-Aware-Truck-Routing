@@ -79,7 +79,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchDispatch }) =>
       {/* 3. Pinned Stats Section */}
       <StatsSection onLaunchDispatch={onLaunchDispatch} onScrollTo={handleScrollTo} />
 
-      {/* 4. Services Scroll Scene */}
+      {/* 3.5 Full-Bleed Scenic Storm Corridor Film Band */}
+      <section className="relative z-[3] w-full h-[68vh] min-h-[420px] overflow-hidden bg-[#040812]">
+        <video
+          src="/videos/spotter-highway.mp4"
+          poster="/videos/spotter-highway-poster.jpg"
+          autoPlay
+          loop
+          muted
+          playsInline
+          className="w-full h-full object-cover opacity-85"
+        />
+        {/* Seamless obsidian top/bottom fades + subtle vignette */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(to bottom, #040812 0%, rgba(4,8,18,0.18) 28%, rgba(4,8,18,0.22) 72%, #040812 100%)',
+          }}
+        />
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+          <div className="font-mono text-[10px] md:text-[11px] tracking-[0.26em] uppercase text-sky-300/90 mb-2">
+            Live Weather • Mountain Passes • Heavy Freight
+          </div>
+          <h2 className="font-anton uppercase text-[clamp(2.4rem,6vw,5.4rem)] leading-[0.95] text-white drop-shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+            BUILT FOR REAL
+            <span className="block text-transparent bg-clip-text bg-gradient-to-r from-[#38bdf8] to-[#2f63ff]">
+              STORM CORRIDORS.
+            </span>
+          </h2>
+        </div>
+      </section>
+
+      {/* 4. Services Scroll Scene (3D Cargo Crate Packing + Interactive Ring Carousel) */}
       <ServicesSection onLaunchDispatch={onLaunchDispatch} />
     </div>
   );
