@@ -1,311 +1,215 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { CloudLightning, Route, Scale, Clock, BedDouble } from 'lucide-react';
-import { isSafariLike } from '../../utils/liquidGlassMath';
-
-const VIDEO_ALPHA_WEBM = '/videos/services-dark-alpha.webm';
-const VIDEO_DARK_MP4 = '/videos/services-dark.mp4';
-const VIDEO_POSTER = '/videos/services-dark-poster.jpg';
-
-const SERVICE_CARDS = [
-  {
-    icon: CloudLightning,
-    title: ['WEATHER', 'INTELLIGENCE'],
-    body: 'Live Open-Meteo forecasts and NWS active alert polygons fused directly into every corridor mile.',
-  },
-  {
-    icon: Route,
-    title: ['CORRIDOR', 'ROUTING'],
-    body: 'Three distinct highway alternatives ranked safety-first across wind, rain, snow, and travel time.',
-  },
-  {
-    icon: Scale,
-    title: ['LOAD &', 'ROLLOVER'],
-    body: 'Dynamic gross-weight escalation and perpendicular crosswind scoring built for high-profile trailers.',
-  },
-  {
-    icon: Clock,
-    title: ['DEPARTURE', 'WINDOWS'],
-    body: 'Automated +0h to +24h risk simulation finds the safest departure slot with zero extra effort.',
-  },
-  {
-    icon: BedDouble,
-    title: ['DISPATCH', 'OPS & HOS'],
-    body: 'FMCSA 11h/10h rest-break ETAs, multi-stop routes, shareable links, and one-click driver briefs.',
-  },
-];
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { RotateCcw, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CargoRingCarousel, FREIGHT_SERVICES } from './CargoRingCarousel';
 
 interface ServicesSectionProps {
   onLaunchDispatch: () => void;
 }
 
 export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispatch }) => {
-  const trackRef = useRef<HTMLElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const stripRef = useRef<HTMLDivElement>(null);
-  const lettersRef = useRef<HTMLDivElement>(null);
-
-  const [settled, setSettled] = useState(false);
-  const [stripProgress, setStripProgress] = useState(0);
-  const [speedKmh, setSpeedKmh] = useState(0);
-  const [videoBox, setVideoBox] = useState({ left: 0, top: 0, width: 1280, height: 720, edgePx: 322 });
-  const [trackHeightPx, setTrackHeightPx] = useState<number | undefined>(undefined);
-  const [useAlphaWebm] = useState(() => (typeof window !== 'undefined' ? !isSafariLike() : true));
+  const sectionRef = useRef<HTMLElement>(null);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [introDone, setIntroDone] = useState(false);
+  const [replayToken, setReplayToken] = useState(0);
+  const [isInView, setIsInView] = useState(false);
 
   useEffect(() => {
-    const video = videoRef.current;
-    const track = trackRef.current;
-    const strip = stripRef.current;
-    const letters = lettersRef.current;
-    if (!video || !track) return;
-
-    let rafId = 0;
-    let curTime = 0;
-    let targetTime = 0;
-    let lastY = window.scrollY;
-    let lastT = performance.now();
-    let smoothSpeed = 0;
-    let aScreens = 2.4;
-    let bScreens = 1.8;
-
-    const layout = () => {
-      const vw = document.documentElement.clientWidth || window.innerWidth;
-      const vh = document.documentElement.clientHeight || window.innerHeight;
-      const isPhone = vw <= 768 || vw <= vh;
-
-      let left = 0;
-      let top = 0;
-      let width = vw;
-      let height = vh;
-
-      if (isPhone) {
-        width = vw * 1.55;
-        height = (width * 720) / 1280;
-        left = vw * 0.5 - width * 0.4;
-        top = vh * 0.36 - height * 0.448;
-      } else {
-        const s = Math.max(vw / 1280, vh / 720);
-        width = 1280 * s;
-        height = 720 * s;
-        left = (vw - width) / 2;
-        top = (vh - height) / 2;
-      }
-
-      const edgePx = top + 0.448 * height;
-      setVideoBox({ left, top, width, height, edgePx });
-
-      const stripW = strip?.scrollWidth || vw * 1.8;
-      aScreens = 2.4;
-      bScreens = Math.max(1.4, ((stripW + 0.45 * vw) / vw) * 1.1);
-      setTrackHeightPx(Math.round((1 + aScreens + bScreens) * vh));
-    };
-
-    layout();
-    window.addEventListener('resize', layout);
-
-    const trySeek = () => {
-      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
-      if (!video.seeking && Math.abs(video.currentTime - curTime) > 1 / 60) {
-        try {
-          video.currentTime = curTime;
-        } catch {
-          // Ignore seek errors before metadata finishes
-        }
-      }
-    };
-
-    const onSeeked = () => {
-      if (Math.abs(video.currentTime - curTime) > 1 / 60) {
-        trySeek();
-      }
-    };
-    video.addEventListener('seeked', onSeeked);
-
-    const loop = (now: number) => {
-      const vh = document.documentElement.clientHeight || window.innerHeight;
-      const vw = document.documentElement.clientWidth || window.innerWidth;
-      const trackTop = track.getBoundingClientRect().top + window.scrollY;
-      const scrollY = window.scrollY;
-
-      // Scrub dark crane-loading-truck video across A screens
-      const q = Math.max(0, Math.min(1, (scrollY - trackTop) / (aScreens * vh)));
-      if (Number.isFinite(video.duration) && video.duration > 0) {
-        targetTime = q * Math.max(0, video.duration - 1 / 48);
-        curTime += (targetTime - curTime) * 0.2;
-        trySeek();
-      }
-
-      setSettled(q >= 0.92);
-
-      // Horizontal slide for giant "OUR SERVICES" letters & dark service strip
-      const r = Math.max(0, Math.min(1, (scrollY - trackTop - aScreens * vh) / (bScreens * vh)));
-      setStripProgress(r);
-
-      if (strip) {
-        const stripW = strip.scrollWidth || vw * 1.8;
-        const tx = vw - r * (stripW + 0.45 * vw);
-        strip.style.transform = `translateX(${tx}px)`;
-      }
-      if (letters) {
-        const lw = letters.scrollWidth || vw * 1.4;
-        const lx = vw - r * (lw + vw);
-        letters.style.transform = `translateX(${lx}px)`;
-      }
-
-      // Live smoothed KM/H scroll-speed readout
-      const dt = Math.max(0.016, (now - lastT) / 1000);
-      const dy = Math.abs(scrollY - lastY);
-      const instant = Math.min(99, dy / dt / 32);
-      smoothSpeed += (instant - smoothSpeed) * 0.1;
-      lastY = scrollY;
-      lastT = now;
-      setSpeedKmh(Math.round(smoothSpeed));
-
-      rafId = requestAnimationFrame(loop);
-    };
-
-    rafId = requestAnimationFrame(loop);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', layout);
-      video.removeEventListener('seeked', onSeeked);
-    };
+    const el = sectionRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) setIsInView(true);
+      },
+      { threshold: 0.25 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
   }, []);
 
-  const stripTop = videoBox.edgePx;
+  const handleIntroComplete = useCallback(() => {
+    setIntroDone(true);
+  }, []);
+
+  const handleReplay = () => {
+    setIntroDone(false);
+    setReplayToken((n) => n + 1);
+  };
+
+  const N = FREIGHT_SERVICES.length;
+  const active = FREIGHT_SERVICES[activeIdx];
+  const prev = FREIGHT_SERVICES[(activeIdx - 1 + N) % N];
+  const next = FREIGHT_SERVICES[(activeIdx + 1) % N];
 
   return (
     <section
       id="services"
-      ref={trackRef}
-      className="relative z-[4] w-full bg-[#040812]"
-      style={{ height: trackHeightPx ? `${trackHeightPx}px` : '520vh' }}
+      ref={sectionRef}
+      className="relative z-[4] w-full min-h-[100svh] h-[100svh] overflow-hidden bg-[#040812] text-white flex flex-col justify-between"
     >
-      <div className="sticky top-0 w-full h-[100svh] overflow-hidden bg-[#040812]">
-        {/* Atmospheric cobalt/cyan studio spotlight behind the crane & truck */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-[0]"
-          style={{
-            background:
-              'radial-gradient(62% 55% at 50% 42%, rgba(47,99,255,0.22) 0%, rgba(56,189,248,0.08) 42%, rgba(4,8,18,0) 78%)',
-          }}
-        />
+      {/* Atmospheric Cobalt & Sky Studio Backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0"
+        style={{
+          background:
+            'radial-gradient(68% 60% at 50% 48%, rgba(47,99,255,0.22) 0%, rgba(56,189,248,0.08) 40%, rgba(4,8,18,0) 78%)',
+        }}
+      />
 
-        {/* Layer 1: Giant "OUR SERVICES" letters behind transparent dark crane/truck video */}
-        <div
-          ref={lettersRef}
-          aria-hidden="true"
-          className="absolute left-0 z-[2] whitespace-nowrap font-anton uppercase leading-[0.8] text-white/[0.11] pointer-events-none select-none will-change-transform"
-          style={{
-            top: `${Math.max(16, videoBox.edgePx - Math.min(260, (typeof window !== 'undefined' ? window.innerHeight : 900) * 0.28))}px`,
-            fontSize: 'clamp(7rem, 22vw, 20.5rem)',
-          }}
-        >
-          OUR SERVICES
+      {/* Top Header Strip */}
+      <div className="relative z-20 flex items-center justify-between px-6 md:px-12 pt-7">
+        <div>
+          <div className="font-mono text-[10px] tracking-[0.22em] uppercase text-sky-400">
+            Spotter Cargo Suite • {active.code}
+          </div>
+          <h2 className="font-anton uppercase text-2xl md:text-4xl tracking-[0.02em] text-white leading-none mt-1">
+            OUR SERVICES
+          </h2>
         </div>
 
-        {/* Layer 2: REAL Dark-Themed Scrubbed Reach-Stacker / Crane Loading Truck Video */}
-        <video
-          ref={videoRef}
-          src={useAlphaWebm ? VIDEO_ALPHA_WEBM : VIDEO_DARK_MP4}
-          poster={VIDEO_POSTER}
-          muted
-          playsInline
-          preload="auto"
-          className="absolute pointer-events-none select-none z-[3]"
-          style={{
-            left: `${videoBox.left}px`,
-            top: `${videoBox.top}px`,
-            width: `${videoBox.width}px`,
-            height: `${videoBox.height}px`,
-            objectFit: 'cover',
-          }}
+        <button
+          onClick={handleReplay}
+          className="h-8 px-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 font-mono text-[10px] tracking-[0.12em] uppercase text-slate-200 flex items-center gap-1.5 backdrop-blur-md cursor-pointer transition-colors"
+          title="Replay cargo crate packing intro"
+        >
+          <RotateCcw className="w-3 h-3 text-sky-400" />
+          <span>Replay Crate</span>
+        </button>
+      </div>
+
+      {/* Main 3D Stage: Luggage Box Packing Intro → Interactive 3D Ring Carousel */}
+      <div className="relative z-10 flex-1 w-full min-h-0">
+        <CargoRingCarousel
+          activeIdx={activeIdx}
+          onActiveChange={setActiveIdx}
+          introDone={introDone}
+          onIntroComplete={handleIntroComplete}
+          replayToken={replayToken}
+          isInView={isInView}
         />
 
-        {/* Layer 3: Scroll-speed KM/H Readout */}
-        <div
-          className="absolute top-6 left-6 md:left-10 z-[10] font-mono text-[11px] font-semibold tracking-[0.12em] text-sky-300 px-2.5 py-1 rounded-full bg-white/5 backdrop-blur-md border border-white/15 transition-opacity duration-500"
-          style={{ opacity: settled ? 1 : 0 }}
-        >
-          {String(speedKmh).padStart(2, '0')} KM/H
-        </div>
-
-        {/* Layer 4: Dark Band Overlay with Lead + 5 Service Cards + Launch CTA */}
-        <div
-          className="absolute left-0 right-0 bottom-0 z-[6] bg-[#040812]/95 text-white overflow-hidden transition-opacity duration-500"
-          style={{
-            top: `${stripTop}px`,
-            opacity: settled ? 1 : Math.max(0, (stripProgress - 0.001) * 10),
-            pointerEvents: settled ? 'auto' : 'none',
-          }}
-        >
-          {/* Glowing electric cobalt/sky horizon seam right under the truck wheels */}
-          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/75 to-transparent shadow-[0_0_16px_rgba(56,189,248,0.8)]" />
-
-          <div
-            ref={stripRef}
-            className="absolute top-8 md:top-14 left-0 flex items-start gap-14 md:gap-24 pr-16 w-max will-change-transform"
+        {/* Curved SVG Arc Labels (Oat & Ember signature!) */}
+        {introDone && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 1440 728"
+            className="hidden md:block pointer-events-none absolute inset-0 w-full h-full"
+            preserveAspectRatio="xMidYMid meet"
           >
-            {/* Lead Block */}
-            <div className="flex flex-col md:flex-row items-start gap-6 md:gap-12 shrink-0">
-              <h2 className="font-anton uppercase text-[clamp(2.3rem,4.3vw,3.9rem)] leading-[0.96] whitespace-nowrap">
-                <span className="block text-white">EVERYTHING YOUR</span>
-                <span className="block text-white">FREIGHT NEEDS.</span>
-                <span className="block text-transparent bg-clip-text bg-gradient-to-r from-[#38bdf8] to-[#2f63ff]">
-                  UNDER ONE ROOF.
-                </span>
-              </h2>
-              <div className="max-w-[260px] space-y-3 font-archivo text-[12.5px] leading-[1.52] text-slate-300/75">
-                <p>
-                  From storm avoidance to rollover physics and live NWS advisories, every dispatch decision runs inside one command view.
-                </p>
-                <p>
-                  One network means full visibility from origin to destination — before your truck ever rolls out.
-                </p>
-              </div>
-            </div>
+            <defs>
+              <path id="spotterArcLeft" d="M 300 320 Q 430 220 560 225" fill="none" />
+              <path id="spotterArcRight" d="M 880 225 Q 1010 220 1140 320" fill="none" />
+            </defs>
+            <text
+              fill="rgba(226,232,240,0.72)"
+              fontFamily="Archivo, sans-serif"
+              fontWeight="700"
+              fontSize="21"
+              letterSpacing="1"
+            >
+              <textPath href="#spotterArcLeft" startOffset="50%" textAnchor="middle">
+                {prev.arcNotes.toUpperCase()}
+              </textPath>
+            </text>
+            <text
+              fill="rgba(226,232,240,0.72)"
+              fontFamily="Archivo, sans-serif"
+              fontWeight="700"
+              fontSize="21"
+              letterSpacing="1"
+            >
+              <textPath href="#spotterArcRight" startOffset="50%" textAnchor="middle">
+                {next.arcNotes.toUpperCase()}
+              </textPath>
+            </text>
+          </svg>
+        )}
 
-            {/* 5 Service Cards with Cobalt/Sky -> White Sweep */}
-            {SERVICE_CARDS.map((card, idx) => {
-              const Icon = card.icon;
-              const start = 0.04 + idx * 0.14;
-              const s = Math.max(-20, Math.min(130, ((stripProgress - start) / 0.28) * 120));
-              const textGrad = `linear-gradient(90deg, #ffffff ${s - 28}%, #38bdf8 ${s - 2}%, rgba(148,163,184,0.35) ${s + 24}%)`;
-
+        {/* Left Pager Dots (Oat & Ember style) */}
+        {introDone && (
+          <div className="hidden md:flex flex-col gap-3 absolute left-8 top-1/2 -translate-y-1/2 z-20">
+            {FREIGHT_SERVICES.map((svc, idx) => {
+              const isAct = idx === activeIdx;
               return (
-                <div
-                  key={card.title.join(' ')}
-                  className={`w-[240px] md:w-[270px] shrink-0 ${
-                    idx > 0 ? 'pl-7 border-l border-white/15' : ''
-                  }`}
+                <button
+                  key={svc.id}
+                  onClick={() => setActiveIdx(idx)}
+                  title={`${svc.titleLines.join(' ')}`}
+                  className="w-6 h-6 flex items-center justify-center cursor-pointer"
                 >
-                  <Icon className="w-8 h-8 text-sky-400 mb-5" strokeWidth={1.5} />
-                  <h3
-                    className="font-anton uppercase text-[24px] md:text-[27px] leading-[1.04] bg-clip-text text-transparent"
-                    style={{ backgroundImage: textGrad }}
-                  >
-                    <span className="block">{card.title[0]}</span>
-                    <span className="block">{card.title[1]}</span>
-                  </h3>
-                  <p className="mt-3 font-archivo text-[12.5px] leading-[1.5] text-slate-400">
-                    {card.body}
-                  </p>
-                </div>
+                  <span
+                    className={`rounded-full transition-all duration-300 ${
+                      isAct
+                        ? 'w-4 h-4 border-2 border-sky-400 bg-sky-400/20 shadow-[0_0_12px_#38bdf8]'
+                        : 'w-2 h-2 border border-white/50 hover:border-sky-300'
+                    }`}
+                  />
+                </button>
               );
             })}
           </div>
+        )}
 
-          {/* Bottom Centered Launch CTA Pill */}
-          <div className="absolute inset-x-0 bottom-7 md:bottom-9 flex justify-center">
+        {/* Subtle Prev / Next Buttons */}
+        {introDone && (
+          <>
             <button
-              onClick={onLaunchDispatch}
-              className={`h-10 px-7 rounded-full border border-sky-400/70 bg-sky-500/10 hover:bg-[#2f63ff] text-sky-100 hover:text-white font-archivo font-medium text-[11px] tracking-[0.14em] uppercase transition-all duration-500 shadow-[0_0_24px_rgba(47,99,255,0.35)] cursor-pointer ${
-                settled ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
-              }`}
+              onClick={() => setActiveIdx((activeIdx - 1 + N) % N)}
+              aria-label="Previous service"
+              className="absolute left-3 md:left-20 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 flex items-center justify-center backdrop-blur-md cursor-pointer transition-colors"
             >
-              Launch Live Dispatch →
+              <ChevronLeft className="w-4 h-4 text-sky-300" />
             </button>
+            <button
+              onClick={() => setActiveIdx((activeIdx + 1) % N)}
+              aria-label="Next service"
+              className="absolute right-3 md:right-10 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 flex items-center justify-center backdrop-blur-md cursor-pointer transition-colors"
+            >
+              <ChevronRight className="w-4 h-4 text-sky-300" />
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Bottom Active Service Info + Mobile Pager + Glowing CTA */}
+      <div className="relative z-20 px-6 md:px-12 pb-7 pt-2 flex flex-col md:flex-row items-center justify-between gap-4 border-t border-white/10 bg-[#040812]/80 backdrop-blur-md">
+        <div className="max-w-xl text-center md:text-left">
+          <div className="flex items-center justify-center md:justify-start gap-2 mb-1">
+            <span
+              className="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase text-[#040812]"
+              style={{ backgroundColor: active.accentColor }}
+            >
+              {active.metricBadge}
+            </span>
+            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-slate-300">
+              {active.titleLines.join(' ')}
+            </span>
           </div>
+          <p className="font-archivo text-xs md:text-sm text-slate-300/85 leading-relaxed">
+            {active.shortDesc}
+          </p>
+        </div>
+
+        <div className="flex flex-col items-center gap-2 shrink-0">
+          {/* Mobile pager dots */}
+          <div className="flex md:hidden items-center gap-2">
+            {FREIGHT_SERVICES.map((svc, idx) => (
+              <button
+                key={svc.id}
+                onClick={() => setActiveIdx(idx)}
+                className={`h-2 rounded-full transition-all cursor-pointer ${
+                  idx === activeIdx ? 'w-6 bg-sky-400' : 'w-2 bg-white/30'
+                }`}
+              />
+            ))}
+          </div>
+          <button
+            onClick={onLaunchDispatch}
+            className="h-11 px-7 rounded-full bg-[#2f63ff] hover:bg-sky-500 text-white font-archivo font-semibold text-xs tracking-[0.12em] uppercase flex items-center gap-2 shadow-[0_0_28px_rgba(47,99,255,0.45)] transition-all cursor-pointer"
+          >
+            <span>Launch Live Dispatch</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </section>
