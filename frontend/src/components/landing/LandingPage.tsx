@@ -1,12 +1,97 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GlobeHero } from './GlobeHero';
 import { StatsSection } from './StatsSection';
-import { WhyUsTrainSection } from './WhyUsTrainSection';
 import { ServicesSection } from './ServicesSection';
 
 interface LandingPageProps {
   onLaunchDispatch: () => void;
 }
+
+/**
+ * Scroll-scrubbed storm corridor highway film — restored directly after #about.
+ */
+const HighwayScrollBand: React.FC = () => {
+  const trackRef = useRef<HTMLElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    const video = videoRef.current;
+    if (!track || !video) return;
+
+    let rafId = 0;
+    let cur = 0;
+
+    const trySeek = () => {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+      if (!video.seeking && Math.abs(video.currentTime - cur) > 1 / 60) {
+        try {
+          video.currentTime = cur;
+        } catch {
+          // Ignore seek before metadata ready
+        }
+      }
+    };
+
+    const onSeeked = () => {
+      if (Math.abs(video.currentTime - cur) > 1 / 60) trySeek();
+    };
+    video.addEventListener('seeked', onSeeked);
+
+    const loop = () => {
+      const rect = track.getBoundingClientRect();
+      const total = Math.max(1, track.offsetHeight - window.innerHeight);
+      const q = Math.max(0, Math.min(1, -rect.top / total));
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        const target = q * Math.max(0, video.duration - 1 / 48);
+        cur += (target - cur) * 0.16;
+        trySeek();
+      }
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      video.removeEventListener('seeked', onSeeked);
+    };
+  }, []);
+
+  return (
+    <section ref={trackRef} className="relative z-[3] w-full h-[210vh] bg-[#040812]">
+      <div className="sticky top-0 w-full h-[100svh] overflow-hidden bg-[#040812]">
+        <video
+          ref={videoRef}
+          src="/videos/spotter-highway.mp4"
+          poster="/videos/spotter-highway-poster.jpg"
+          muted
+          playsInline
+          preload="metadata"
+          className="w-full h-full object-cover opacity-90 pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(to bottom, #040812 0%, rgba(4,8,18,0.16) 24%, rgba(4,8,18,0.22) 74%, #040812 100%)',
+          }}
+        />
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+          <div className="font-mono text-[10px] md:text-[11px] tracking-[0.26em] uppercase text-sky-300/90 mb-2">
+            Scroll-Driven • Mountain Passes • Heavy Freight
+          </div>
+          <h2 className="font-anton uppercase text-[clamp(2.4rem,6vw,5.4rem)] leading-[0.95] text-white drop-shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+            BUILT FOR REAL
+            <span className="block text-transparent bg-clip-text bg-gradient-to-r from-[#38bdf8] to-[#2f63ff]">
+              STORM CORRIDORS.
+            </span>
+          </h2>
+        </div>
+      </div>
+    </section>
+  );
+};
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchDispatch }) => {
   const [edgeProgress, setEdgeProgress] = useState(1.18);
@@ -78,8 +163,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLaunchDispatch }) =>
       {/* 3. Pinned Stats Section */}
       <StatsSection onLaunchDispatch={onLaunchDispatch} onScrollTo={handleScrollTo} />
 
-      {/* 3.5 Aerial Freight Train "WHY US" Section (watermark-free CloudFront footage) */}
-      <WhyUsTrainSection />
+      {/* 3.5 Scroll-Scrubbed Storm Corridor Truck Highway Film (restored!) */}
+      <HighwayScrollBand />
 
       {/* 4. Services (Cargo Box Packing + Warp + Rotating Boxes Loop) */}
       <ServicesSection onLaunchDispatch={onLaunchDispatch} />

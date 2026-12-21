@@ -21,6 +21,24 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
   const [activeIdx, setActiveIdx] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'intro' | 'ring'>('idle');
   const [introProgress, setIntroProgress] = useState(0);
+  const [mount3D, setMount3D] = useState(false);
+
+  // Lazy-mount the Services 3D WebGL context only when scrolled near so the Earth Hero never stalls on load
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    const nearObs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setMount3D(true);
+          nearObs.disconnect();
+        }
+      },
+      { rootMargin: '450px 0px' }
+    );
+    nearObs.observe(el);
+    return () => nearObs.disconnect();
+  }, []);
 
   // Play the box-packing + warp intro once when scrolled into view, then reveal the real interactive 3D ring
   useEffect(() => {
@@ -110,18 +128,20 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
           'radial-gradient(ellipse 72% 58% at 50% 52%, #0a1f3d 0%, #061021 48%, #040812 100%)',
       }}
     >
-      {/* Live Interactive Three.js 3D Ring Carousel (drag, spin, click crates — zero video watermark!) */}
+      {/* Live Interactive Three.js 3D Ring Carousel (lazy-mounted to avoid GPU contention with Earth Hero) */}
       <div
         className="absolute inset-0 transition-opacity duration-700"
         style={{
           opacity: phase === 'ring' ? 1 : introProgress > 0.85 ? (introProgress - 0.85) / 0.15 : 0,
         }}
       >
-        <CargoRingCarousel
-          activeIdx={activeIdx}
-          onActiveChange={setActiveIdx}
-          interactive={phase === 'ring'}
-        />
+        {mount3D && (
+          <CargoRingCarousel
+            activeIdx={activeIdx}
+            onActiveChange={setActiveIdx}
+            interactive={phase === 'ring'}
+          />
+        )}
       </div>
 
       {/* Box Packing + Dive + Warp Intro Video (plays once, then fades seamlessly into live 3D crates) */}
@@ -131,7 +151,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
         poster="/videos/spotter-box-poster.jpg"
         muted
         playsInline
-        preload="auto"
+        preload="metadata"
         onEnded={enterRing}
         className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-opacity duration-700"
         style={{

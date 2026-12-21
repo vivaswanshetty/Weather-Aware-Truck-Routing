@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { WhyUsTrainSection } from './WhyUsTrainSection';
 
 interface StatItem {
   target: number;
@@ -90,12 +91,15 @@ export const StatsSection: React.FC<StatsSectionProps> = ({ onLaunchDispatch, on
     >
       {/* Solid dark base fades in gracefully under the rising horizon glow */}
       <div className="bg-gradient-to-b from-transparent via-[#040812]/90 to-[#040812]">
+        {/* Aerial Freight Train "WHY US" showcase integrated seamlessly into #about */}
+        <WhyUsTrainSection />
+
         <div className="max-w-[1440px] mx-auto px-6 md:px-16 py-20 lg:py-0 lg:grid lg:grid-cols-12 lg:gap-12">
           {/* Pinned Left Column: Aerial Night Port Crane Photo + 4-Line Condensed Headline */}
           <div className="lg:col-span-5 lg:sticky lg:top-16 lg:self-start lg:py-20">
             <div
               ref={photoRef}
-              className="relative w-full aspect-[440/246] rounded-lg overflow-hidden bg-[#0b2230] border border-white/10 shadow-2xl"
+              className="relative w-full aspect-[440/246] rounded-lg overflow-hidden bg-[#0b2230] shadow-2xl"
               style={{
                 clipPath: photoVisible ? 'inset(0 0 0 0)' : 'inset(100% 0 0 0)',
                 transition: 'clip-path 1.1s cubic-bezier(.7,0,.2,1)',
@@ -166,16 +170,6 @@ export const StatsSection: React.FC<StatsSectionProps> = ({ onLaunchDispatch, on
                     transition: 'opacity 0.7s ease, transform 0.7s cubic-bezier(.2,.7,.2,1)',
                   }}
                 >
-                  {i > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="block absolute top-0 left-0 right-0 h-px bg-white/15 origin-left"
-                      style={{
-                        transform: revealed[i] ? 'scaleX(1)' : 'scaleX(0)',
-                        transition: 'transform 0.9s cubic-bezier(.7,0,.2,1) 60ms',
-                      }}
-                    />
-                  )}
                   <div className="font-anton text-[clamp(3.6rem,5.8vw,5.2rem)] leading-none tabular-nums text-transparent bg-clip-text bg-gradient-to-r from-[#38bdf8] to-[#2f63ff]">
                     {counts[i]}
                   </div>

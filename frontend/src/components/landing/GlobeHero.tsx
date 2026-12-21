@@ -165,6 +165,7 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
 
     // 1. Real Earth Sphere (NASA Blue Marble + Black Marble emissive city lights + topology relief)
     const earthMat = new THREE.MeshStandardMaterial({
+      color: '#174278', // Immediate ocean blue fallback while NASA textures stream in
       map: blueTex,
       bumpMap: bumpTex,
       bumpScale: 0.028,
@@ -174,7 +175,8 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
       roughness: 0.72,
       metalness: 0.12,
     });
-    const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), earthMat);
+    const earthGeo = new THREE.SphereGeometry(R, 96, 64);
+    const earthMesh = new THREE.Mesh(earthGeo, earthMat);
     earthGroup.add(earthMesh);
 
     // 2. Inner translucent cyan-cobalt Fresnel atmosphere rim
@@ -227,7 +229,8 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
       transparent: true,
       depthWrite: false,
     });
-    scene.add(new THREE.Mesh(new THREE.SphereGeometry(R * 1.18, 64, 48), outerAtmoMat));
+    const outerAtmoMesh = new THREE.Mesh(new THREE.SphereGeometry(R * 1.18, 64, 48), outerAtmoMat);
+    scene.add(outerAtmoMesh);
 
     // 4. Freight Hub Pins mounted directly on the spinning Earth
     const pinVecs = HUBS.map((h) => latLonToVec3(h.lat, h.lon, R * 1.008));
@@ -277,30 +280,32 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
     const positionGlobe = () => {
       const w = mount.clientWidth || window.innerWidth;
       const h = mount.clientHeight || window.innerHeight;
+      if (w < 2 || h < 2) return;
       renderer.setSize(w, h);
-      camera.aspect = w / Math.max(1, h);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
 
       const isPort = w <= h;
       if (isPort) {
         earthGroup.position.set(0.08, -0.52, 0);
-        scene.children[scene.children.length - 1].position.set(0.08, -0.52, 0);
+        outerAtmoMesh.position.set(0.08, -0.52, 0);
         camera.position.set(0, 0, 4.1);
       } else {
-        // Frame the real rotating Earth on the right half bleeding gracefully off right/bottom edges
         const xOff = Math.min(1.08, Math.max(0.72, (w / h) * 0.56));
         earthGroup.position.set(xOff, -0.14, 0);
-        // Align outer atmosphere halo sphere to match earthGroup
-        earthGroup.parent?.children.forEach((c) => {
-          if (c instanceof THREE.Mesh && c.material === outerAtmoMat) {
-            c.position.set(xOff, -0.14, 0);
-          }
-        });
+        outerAtmoMesh.position.set(xOff, -0.14, 0);
         camera.position.set(0, 0, 3.05);
       }
     };
     positionGlobe();
     window.addEventListener('resize', positionGlobe);
+    const ro = new ResizeObserver(positionGlobe);
+    ro.observe(mount);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
 
     let rafId = 0;
     const t0 = performance.now();
@@ -335,7 +340,9 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
 
     return () => {
       cancelAnimationFrame(rafId);
+      ro.disconnect();
       window.removeEventListener('resize', positionGlobe);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       mount.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -343,6 +350,8 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
       blueTex.dispose();
       nightTex.dispose();
       bumpTex.dispose();
+      earthGeo.dispose();
+      earthMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === mount) {
         mount.removeChild(renderer.domElement);
@@ -367,16 +376,7 @@ export const GlobeHero: React.FC<GlobeHeroProps> = ({ edgeProgress, onLaunchDisp
         visibility: edgeProgress < -0.06 ? 'hidden' : 'visible',
       }}
     >
-      {/* Subtle deep-space grid atmosphere */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.05]"
-        style={{
-          backgroundImage:
-            'linear-gradient(rgba(148,163,184,0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.4) 1px, transparent 1px)',
-          backgroundSize: '64px 64px',
-        }}
-      />
+      {/* Clean seamless obsidian background (no grid/divider lines) */}
 
       {/* ONE Real Interactive Rotating 3D Earth (drag to spin with inertia!) */}
       <div

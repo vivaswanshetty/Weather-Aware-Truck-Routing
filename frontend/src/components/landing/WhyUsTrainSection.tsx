@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-const TRAIN_VIDEO_URL =
-  'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261005_115944_095d91d4-030f-4e82-b42b-a388c0816d24.mp4';
+const TRAIN_VIDEO_URL = '/videos/spotter-train.mp4';
+const TRAIN_POSTER_URL = '/videos/spotter-train-poster.jpg';
 
 /**
  * Full-viewport aerial freight-train "WHY US" showcase with mirrored feature blocks
@@ -37,18 +37,20 @@ export const WhyUsTrainSection: React.FC = () => {
     <section
       ref={sectionRef}
       aria-label="Why Spotter Freight"
-      className="relative z-[3] w-full h-[100svh] min-h-[620px] overflow-hidden bg-[#0a0b0c] text-[#F7F5EF]"
+      className="relative z-[3] w-full h-[100svh] min-h-[620px] overflow-hidden bg-[#040812] text-[#F7F5EF]"
     >
-      {/* Watermark-free aerial freight-train video (easy single-URL swap when custom clip is ready) */}
+      {/* User's newly generated aerial freight-train video */}
       <video
         src={TRAIN_VIDEO_URL}
+        poster={TRAIN_POSTER_URL}
         autoPlay
         muted
         loop
         playsInline
+        preload="metadata"
         disablePictureInPicture
-        aria-label="Aerial view of a container freight train crossing black coal terrain"
-        className="absolute inset-0 w-full h-full object-cover object-center bg-[#0a0b0c] pointer-events-none select-none"
+        aria-label="Aerial view of a container freight train"
+        className="absolute inset-0 w-full h-full object-cover object-center bg-[#040812] pointer-events-none select-none"
       />
 
       {/* Exact vertical tint gradient + subtle seamless top/bottom blend into #040812 */}
