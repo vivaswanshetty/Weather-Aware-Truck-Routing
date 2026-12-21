@@ -202,7 +202,8 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
   isInView,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [introProgress, setIntroProgress] = useState(0); // 0 -> 1 over ~2.8s
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [introProgress, setIntroProgress] = useState(0); // 0 -> 1 tied to real spotter-box.mp4 video playback
   const targetOffsetRef = useRef(activeIdx);
   const currentOffsetRef = useRef(activeIdx);
   const orbitLineRef = useRef<{ lo: number; hi: number; switchT: number; switching: boolean }>({
@@ -225,19 +226,33 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
     if (replayToken > 0) {
       introStartRef.current = performance.now();
       setIntroProgress(0);
+      const v = videoRef.current;
+      if (v) {
+        v.currentTime = 0;
+        v.play().catch(() => {});
+      }
     }
   }, [replayToken]);
 
-  // Trigger intro automatically the first time section enters viewport
+  // Trigger real box-packing video automatically the first time section enters viewport
   useEffect(() => {
     if (isInView && introStartRef.current === null) {
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (reduced) {
-        introStartRef.current = performance.now() - 5000;
+        introStartRef.current = performance.now() - 20000;
         setIntroProgress(1);
         onIntroComplete();
       } else {
         introStartRef.current = performance.now();
+        const v = videoRef.current;
+        if (v) {
+          v.currentTime = 0;
+          v.play().catch(() => {
+            // If autoplay is blocked, fall straight into the 3D ring carousel
+            setIntroProgress(1);
+            onIntroComplete();
+          });
+        }
       }
     }
   }, [isInView, onIntroComplete]);
@@ -300,67 +315,7 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
     camera.position.set(0, 40, 820);
     camera.lookAt(0, -10, 0);
 
-    // ─── PART A: 3D Opening Luggage / Cargo Crate Packing Intro ───
-    const crateGroup = new THREE.Group();
-    const crateBodyMat = new THREE.MeshStandardMaterial({
-      color: '#0b1628',
-      metalness: 0.65,
-      roughness: 0.34,
-    });
-    const crateTrimMat = new THREE.MeshStandardMaterial({
-      color: '#38bdf8',
-      emissive: '#2f63ff',
-      emissiveIntensity: 0.7,
-      metalness: 0.8,
-      roughness: 0.2,
-    });
-
-    // Hollow open-top cargo case (4 walls + floor)
-    const wallT = 8;
-    const cw = 180, ch = 120, cd = 130;
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(cw, wallT, cd), crateBodyMat);
-    floor.position.y = -ch / 2;
-    const front = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, wallT), crateBodyMat);
-    front.position.z = cd / 2;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, wallT), crateBodyMat);
-    back.position.z = -cd / 2;
-    const leftW = new THREE.Mesh(new THREE.BoxGeometry(wallT, ch, cd), crateBodyMat);
-    leftW.position.x = -cw / 2;
-    const rightW = new THREE.Mesh(new THREE.BoxGeometry(wallT, ch, cd), crateBodyMat);
-    rightW.position.x = cw / 2;
-    const rimFront = new THREE.Mesh(new THREE.BoxGeometry(cw + 8, 4, cd + 8), crateTrimMat);
-    rimFront.position.y = ch / 2;
-    crateGroup.add(floor, front, back, leftW, rightW, rimFront);
-
-    // Hinged lid pivoted at back top edge
-    const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, ch / 2, -cd / 2);
-    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(cw + 6, 12, cd + 6), crateBodyMat);
-    lidMesh.position.set(0, 6, cd / 2);
-    const lidStrip = new THREE.Mesh(new THREE.BoxGeometry(cw - 24, 3, 14), crateTrimMat);
-    lidStrip.position.set(0, 13, cd / 2);
-    lidPivot.add(lidMesh, lidStrip);
-    crateGroup.add(lidPivot);
-
-    // 5 glowing freight service parcels that descend & pack into the luggage crate
-    const parcels: THREE.Mesh[] = FREIGHT_SERVICES.map((svc, idx) => {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(44, 32, 44),
-        new THREE.MeshStandardMaterial({
-          color: svc.caseColor,
-          emissive: svc.accentColor,
-          emissiveIntensity: 0.45,
-          metalness: 0.5,
-          roughness: 0.28,
-        })
-      );
-      m.position.set((idx - 2) * 30, 260, (idx % 2 === 0 ? 1 : -1) * 20);
-      crateGroup.add(m);
-      return m;
-    });
-    scene.add(crateGroup);
-
-    // ─── PART B: 3D Ring Carousel of 5 Dark Freight Service Cases ───
+    // ─── 3D Ring Carousel of 5 Dark Freight Service Cases ───
     const ringGroup = new THREE.Group();
     const caseGeo = new THREE.BoxGeometry(176, 208, 48);
     const sideMatBase = (color: string) =>
@@ -469,36 +424,23 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
       const elapsedSec = (now - t0) / 1000;
       orbitUniforms.uTime.value = elapsedSec;
 
-      const introT = introStartRef.current ? Math.min(1, (now - introStartRef.current) / 2800) : 0;
+      const v = videoRef.current;
+      const vidProg =
+        v && Number.isFinite(v.duration) && v.duration > 0
+          ? Math.min(1, v.currentTime / v.duration)
+          : introStartRef.current
+            ? Math.min(1, (now - introStartRef.current) / 9700)
+            : 0;
+      const introT = introDone ? 1 : vidProg;
       setIntroProgress((prev) => (Math.abs(prev - introT) > 0.01 ? introT : prev));
 
       if (introT < 1) {
-        crateGroup.visible = true;
-        ringGroup.visible = false;
-
-        // 0.0 -> 0.25: Lid flips open; 0.1 -> 0.65: 5 items pack into luggage crate; 0.62 -> 1.0: Zoom & pan inside crate!
-        const openK = eio(Math.min(1, introT / 0.26));
-        lidPivot.rotation.x = -openK * 1.95;
-
-        parcels.forEach((p, i) => {
-          const pk = eio(Math.max(0, Math.min(1, (introT - (0.08 + i * 0.09)) / 0.34)));
-          const restX = (i - 2) * 30;
-          const restZ = (i % 2 === 0 ? 1 : -1) * 18;
-          p.position.set(restX, (1 - pk) * 260 + pk * (-18), restZ);
-          p.rotation.set((1 - pk) * 1.2, (1 - pk) * (i + 1) * 0.8, 0);
-        });
-
-        const zoomK = eio(Math.max(0, Math.min(1, (introT - 0.58) / 0.42)));
-        crateGroup.rotation.y = -0.38 + introT * 0.52;
-        crateGroup.rotation.x = 0.22 + zoomK * 0.35;
-        camera.position.set(0, 80 - zoomK * 45, 580 - zoomK * 470);
-        camera.lookAt(0, -10, 0);
+        ringGroup.visible = introT >= 0.86;
       } else {
         if (!notifiedDone) {
           notifiedDone = true;
           onIntroComplete();
         }
-        crateGroup.visible = false;
         ringGroup.visible = true;
 
         const w = container.clientWidth || 1200;
@@ -583,15 +525,22 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
     dragRef.current.down = false;
   };
 
-  // Straight 3D perspective spoke tags emerging as camera zooms into the crate
-  const spokeVis = introProgress > 0.45 && introProgress < 1;
+  // Straight 3D perspective spoke tags emerging as camera dives into the glowing blue core
+  const spokeVis = !introDone && introProgress > 0.72 && introProgress < 1;
   const spokeAlpha = spokeVis
-    ? Math.min(1, (introProgress - 0.45) / 0.14) * (1 - Math.max(0, (introProgress - 0.84) / 0.16))
+    ? Math.min(1, (introProgress - 0.72) / 0.08) * (1 - Math.max(0, (introProgress - 0.90) / 0.10))
     : 0;
-  const spokeExpand = Math.max(0.25, Math.min(1.65, (introProgress - 0.45) / 0.48));
+  const spokeExpand = Math.max(0.25, Math.min(1.65, (introProgress - 0.72) / 0.24));
 
-  // Circle reveal mask opening from crate center into the 3D carousel
-  const revealR = introProgress < 0.88 ? 0 : Math.min(140, ((introProgress - 0.88) / 0.12) * 140);
+  // Circle reveal mask opening from glowing core center into the 3D carousel
+  const revealR = introDone ? 140 : introProgress < 0.86 ? 0 : Math.min(140, ((introProgress - 0.86) / 0.14) * 140);
+
+  const handleSkipIntro = () => {
+    const v = videoRef.current;
+    if (v) v.pause();
+    setIntroProgress(1);
+    onIntroComplete();
+  };
 
   return (
     <div
@@ -603,12 +552,32 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
         dragRef.current.down = false;
       }}
     >
-      {/* Three.js Canvas */}
+      {/* Real Cinematic Cargo Box Packing + Dive Video (trimmed from Box.mp4 10.25s -> 20s) */}
+      {!introDone && (
+        <video
+          ref={videoRef}
+          src="/videos/spotter-box.mp4"
+          poster="/videos/spotter-box-poster.jpg"
+          muted
+          playsInline
+          preload="auto"
+          onEnded={() => {
+            setIntroProgress(1);
+            onIntroComplete();
+          }}
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none transition-opacity duration-500"
+          style={{
+            opacity: introProgress < 0.90 ? 1 : Math.max(0, (1 - introProgress) / 0.10),
+          }}
+        />
+      )}
+
+      {/* Three.js 3D Ring Carousel */}
       <div
         ref={containerRef}
         className="w-full h-full"
         style={
-          introProgress >= 0.88 && introProgress < 1
+          !introDone && introProgress >= 0.86 && introProgress < 1
             ? { clipPath: `circle(${revealR}% at 50% 50%)` }
             : undefined
         }
@@ -642,10 +611,18 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
         </div>
       )}
 
-      {/* Intro caption while packing crate */}
-      {introProgress < 0.85 && isInView && (
-        <div className="pointer-events-none absolute bottom-12 inset-x-0 text-center font-mono text-[11px] tracking-[0.2em] uppercase text-sky-300/90">
-          {introProgress < 0.55 ? 'Packing Freight Intelligence Into One Cargo Box…' : 'Entering Spotter Core Network…'}
+      {/* Intro caption & skip button while box packing plays */}
+      {!introDone && isInView && (
+        <div className="absolute bottom-8 inset-x-0 flex items-center justify-center gap-3 z-20">
+          <span className="pointer-events-none font-mono text-[11px] tracking-[0.2em] uppercase text-sky-200/90 px-3 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/10">
+            {introProgress < 0.72 ? 'Packing Spotter Cargo Suite…' : 'Entering Core Network…'}
+          </span>
+          <button
+            onClick={handleSkipIntro}
+            className="px-3 py-1 rounded-full bg-white/10 hover:bg-[#2f63ff] border border-white/20 text-[10px] font-mono uppercase tracking-[0.12em] text-white backdrop-blur-md cursor-pointer transition-colors"
+          >
+            Skip →
+          </button>
         </div>
       )}
     </div>
