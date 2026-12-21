@@ -295,17 +295,18 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
     rimLight.position.set(360, 180, -320);
     scene.add(rimLight);
 
-    const camera = new THREE.PerspectiveCamera(30, 1, 10, 4000);
-    camera.position.set(0, 165, 760);
-    camera.lookAt(0, -10, 0);
+    const camera = new THREE.PerspectiveCamera(28, 1, 10, 4000);
+    camera.position.set(0, 14, 920);
+    camera.lookAt(0, -16, 0);
 
     const stageGroup = new THREE.Group();
+    stageGroup.position.y = 24;
     scene.add(stageGroup);
 
     // Subtle reflective obsidian floor bounce glow under the ring
     const floorGlowTex = makeFloorGlowTexture();
     const floorGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(860, 860),
+      new THREE.PlaneGeometry(760, 760),
       new THREE.MeshBasicMaterial({
         map: floorGlowTex,
         transparent: true,
@@ -314,31 +315,31 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
       })
     );
     floorGlow.rotation.x = -Math.PI / 2;
-    floorGlow.position.y = -74;
+    floorGlow.position.y = -62;
     stageGroup.add(floorGlow);
 
-    // Iconic glowing horizontal cyan/cobalt halo ring inside the orbiting crates
-    const ringGeoCore = new THREE.TorusGeometry(210, 2.8, 16, 128);
-    const ringGeoMid = new THREE.TorusGeometry(210, 7.5, 16, 128);
-    const ringGeoOuter = new THREE.TorusGeometry(210, 17, 16, 128);
-    const ringMatCore = new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.98 });
+    // Iconic glowing horizontal cyan/cobalt halo ring behind/through the orbiting crates
+    const ringGeoCore = new THREE.TorusGeometry(224, 2.2, 16, 128);
+    const ringGeoMid = new THREE.TorusGeometry(224, 6.2, 16, 128);
+    const ringGeoOuter = new THREE.TorusGeometry(224, 14, 16, 128);
+    const ringMatCore = new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.95 });
     const ringMatMid = new THREE.MeshBasicMaterial({
       color: '#38bdf8',
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.42,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const ringMatOuter = new THREE.MeshBasicMaterial({
       color: '#2f63ff',
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.18,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const glowRing = new THREE.Group();
     glowRing.rotation.x = Math.PI / 2;
-    glowRing.position.y = -8;
+    glowRing.position.y = -10;
     glowRing.add(
       new THREE.Mesh(ringGeoCore, ringMatCore),
       new THREE.Mesh(ringGeoMid, ringMatMid),
@@ -346,19 +347,20 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
     );
     stageGroup.add(glowRing);
 
-    // 5 metallic armored shipping/flight crates around the glowing ring
-    const boxW = 166;
-    const boxH = 116;
-    const boxD = 104;
+    // 5 compact armored shipping/flight crates (straight upright framing, dark steel tops)
+    const boxW = 136;
+    const boxH = 94;
+    const boxD = 80;
     const crateGeo = new THREE.BoxGeometry(boxW, boxH, boxD);
     const bumpTex = makeCorrugatedTexture('#0b1220', true);
-    const capGeo = new THREE.BoxGeometry(14, 14, 14);
+    const capGeo = new THREE.BoxGeometry(10, 10, 10);
     const capMat = new THREE.MeshStandardMaterial({
       color: '#94a3b8',
       metalness: 0.9,
       roughness: 0.28,
     });
-    const strapGeo = new THREE.BoxGeometry(boxW + 3, 4, boxD + 3);
+    // Thin front-edge LED accent bar (NO giant colored slab covering the roof!)
+    const strapGeo = new THREE.BoxGeometry(boxW - 14, 3, 3);
     const texturesToDispose: THREE.Texture[] = [floorGlowTex, bumpTex];
     const crateGroups: THREE.Group[] = [];
     const pickTargets: THREE.Mesh[] = [];
@@ -414,7 +416,7 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
       });
       accentBars.push(barMat);
       const topTrim = new THREE.Mesh(strapGeo, barMat);
-      topTrim.position.y = boxH / 2 + 1;
+      topTrim.position.set(0, boxH / 2 + 0.5, boxD / 2 - 1);
       group.add(topTrim);
 
       stageGroup.add(group);
@@ -557,37 +559,37 @@ export const CargoRingCarousel: React.FC<CargoRingCarouselProps> = ({
         currentOffsetRef.current += (targetOffsetRef.current - currentOffsetRef.current) * 0.1;
       }
 
-      // Gentle cursor parallax camera framing
-      const camX = pointerTiltRef.current.x * (isSmall ? 18 : 42);
-      const camY = (isSmall ? 148 : 168) - pointerTiltRef.current.y * 20;
-      const camZ = isSmall ? 880 : 730;
+      // Level, straight-on camera framing (no steep downward tilt or giant box tops)
+      const camX = pointerTiltRef.current.x * (isSmall ? 14 : 26);
+      const camY = (isSmall ? 12 : 16) - pointerTiltRef.current.y * 8;
+      const camZ = isSmall ? 1080 : 920;
       camera.position.x += (camX - camera.position.x) * 0.06;
       camera.position.y += (camY - camera.position.y) * 0.06;
       camera.position.z += (camZ - camera.position.z) * 0.06;
-      camera.lookAt(0, -10, 0);
+      camera.lookAt(0, -16, 0);
 
       // Pulse the cyan halo ring
       const pulse = 0.92 + Math.sin(t * 2.1) * 0.08;
-      ringMatMid.opacity = 0.42 * pulse;
-      ringMatOuter.opacity = 0.19 * pulse;
-      ringBounce.intensity = 3.2 * pulse;
+      ringMatMid.opacity = 0.40 * pulse;
+      ringMatOuter.opacity = 0.17 * pulse;
+      ringBounce.intensity = 3.0 * pulse;
       dust.rotation.y = t * 0.04;
 
-      const rx = isSmall ? 235 : 292;
-      const rz = isSmall ? 215 : 252;
+      const rx = isSmall ? 205 : 272;
+      const rz = isSmall ? 175 : 210;
 
       crateGroups.forEach((group, i) => {
         const theta = ((i - currentOffsetRef.current) / N) * Math.PI * 2;
         const focus = Math.max(0, Math.cos(theta)); // 1 when front-center
-        const bob = Math.sin(t * 1.4 + i * 1.3) * 4;
+        const bob = Math.sin(t * 1.4 + i * 1.3) * 3;
         group.position.set(
           Math.sin(theta) * rx,
-          -10 + bob + focus * 6,
-          Math.cos(theta) * rz - 30
+          -4 + bob + focus * 4,
+          Math.cos(theta) * rz - 60
         );
-        // Face slightly outward along the ring so front decals stay legible
-        group.rotation.y = theta * 0.72;
-        const s = 0.86 + focus * 0.24;
+        // Keep crates straight & upright facing forward as they orbit
+        group.rotation.y = Math.sin(theta) * 0.24;
+        const s = 0.80 + focus * 0.20;
         group.scale.setScalar(s);
         accentBars[i].opacity = 0.35 + focus * 0.65;
       });

@@ -92,8 +92,6 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
 
   const N = FREIGHT_SERVICES.length;
   const active = FREIGHT_SERVICES[activeIdx];
-  const prev = FREIGHT_SERVICES[(activeIdx - 1 + N) % N];
-  const next = FREIGHT_SERVICES[(activeIdx + 1) % N];
 
   // Straight 3D perspective spoke tags emerging during warp burst (last ~25% of box intro)
   const spokeVis = phase === 'intro' && introProgress > 0.72 && introProgress < 0.99;
@@ -208,41 +206,6 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({ onLaunchDispat
       {/* Interactive Overlay once the real 3D Cargo Ring is active */}
       {phase === 'ring' && (
         <>
-          {/* Curved SVG Arc Labels flanking the 3D ring */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 1440 728"
-            className="hidden md:block pointer-events-none absolute inset-0 z-20 w-full h-full"
-            preserveAspectRatio="xMidYMid meet"
-          >
-            <defs>
-              <path id="spotterArcLeft" d="M 220 300 Q 370 185 535 190" fill="none" />
-              <path id="spotterArcRight" d="M 905 190 Q 1070 185 1220 300" fill="none" />
-            </defs>
-            <text
-              fill="rgba(224,242,254,0.82)"
-              fontFamily="Archivo, sans-serif"
-              fontWeight="700"
-              fontSize="19"
-              letterSpacing="1.5"
-            >
-              <textPath href="#spotterArcLeft" startOffset="50%" textAnchor="middle">
-                {prev.arcNotes.toUpperCase()}
-              </textPath>
-            </text>
-            <text
-              fill="rgba(224,242,254,0.82)"
-              fontFamily="Archivo, sans-serif"
-              fontWeight="700"
-              fontSize="19"
-              letterSpacing="1.5"
-            >
-              <textPath href="#spotterArcRight" startOffset="50%" textAnchor="middle">
-                {next.arcNotes.toUpperCase()}
-              </textPath>
-            </text>
-          </svg>
-
           {/* Left Pager Dots */}
           <div className="hidden md:flex flex-col gap-3 absolute left-8 top-1/2 -translate-y-1/2 z-30">
             {FREIGHT_SERVICES.map((svc, idx) => {
