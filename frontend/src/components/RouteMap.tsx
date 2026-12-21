@@ -71,6 +71,11 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   const activeRouteRef = useRef<RouteOption | undefined>(activeRoute);
   useEffect(() => { activeRouteRef.current = activeRoute; }, [activeRoute]);
 
+  const onSelectRouteRef = useRef(onSelectRoute);
+  const onSelectCheckpointRef = useRef(onSelectCheckpoint);
+  useEffect(() => { onSelectRouteRef.current = onSelectRoute; }, [onSelectRoute]);
+  useEffect(() => { onSelectCheckpointRef.current = onSelectCheckpoint; }, [onSelectCheckpoint]);
+
   // Helper: Fit map bounds tightly to routes corridor with adaptive clearance for desktop & mobile
   const fitCorridorBounds = useCallback((instant = false) => {
     const map = mapRef.current;
@@ -410,20 +415,29 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     });
   }, [onSelectRoute]);
 
-  // 1. Initialize MapLibre GL Map Instance
+  const updateRouteLayersRef = useRef(updateRouteLayers);
+  const updateHeatmapLayerRef = useRef(updateHeatmapLayer);
+  const fitCorridorBoundsRef = useRef(fitCorridorBounds);
+  useEffect(() => { updateRouteLayersRef.current = updateRouteLayers; }, [updateRouteLayers]);
+  useEffect(() => { updateHeatmapLayerRef.current = updateHeatmapLayer; }, [updateHeatmapLayer]);
+  useEffect(() => { fitCorridorBoundsRef.current = fitCorridorBounds; }, [fitCorridorBounds]);
+
+  // 1. Initialize MapLibre GL Map Instance once container has non-zero size
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || mapRef.current) return;
-    if (container.clientWidth === 0 || container.clientHeight === 0) return;
+    if (!container) return;
 
-    // Framed on Midwest freight corridor (Chicago - Denver) by default
-    const map = new maplibregl.Map({
-      container,
-      style: CARTO_DARK_STYLE,
-      center: [-96.2, 40.8],
-      zoom: 5.2,
-      attributionControl: false,
-    });
+    const initMap = () => {
+      if (mapRef.current || container.clientWidth <= 0 || container.clientHeight <= 0) return;
+
+      // Framed on Midwest freight corridor (Chicago - Denver) by default
+      const map = new maplibregl.Map({
+        container,
+        style: CARTO_DARK_STYLE,
+        center: [-96.2, 40.8],
+        zoom: 5.2,
+        attributionControl: false,
+      });
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-left');
 
@@ -591,7 +605,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       map.on('click', 'secondary-routes-hit', (e) => {
         if (e.features && e.features[0]) {
           const rId = e.features[0].properties?.route_id;
-          if (rId) onSelectRoute(rId);
+          if (rId) onSelectRouteRef.current(rId);
         }
       });
 
@@ -609,7 +623,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
           const currentActive = activeRouteRef.current;
           if (props && currentActive) {
             const cp = currentActive.checkpoints.find((c) => c.index === props.index);
-            if (cp) onSelectCheckpoint(cp);
+            if (cp) onSelectCheckpointRef.current(cp);
           }
         }
       });
@@ -643,11 +657,11 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
       // If routes are already loaded before map style completes, render immediately on frame 1!
       if (routesRef.current && routesRef.current.length > 0) {
-        updateRouteLayers(map, routesRef.current, activeRouteIdRef.current);
-        fitCorridorBounds(true);
+        updateRouteLayersRef.current(map, routesRef.current, activeRouteIdRef.current);
+        fitCorridorBoundsRef.current(true);
       }
       if (heatmapDataRef.current && heatmapDataRef.current.points) {
-        updateHeatmapLayer(
+        updateHeatmapLayerRef.current(
           map,
           heatmapDataRef.current,
           routesRef.current,
@@ -658,15 +672,30 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       }
     });
 
-    mapRef.current = map;
+      mapRef.current = map;
+    };
+
+    initMap();
+    const resizeObserver = new ResizeObserver(() => {
+      if (container.clientWidth <= 0 || container.clientHeight <= 0) return;
+      if (!mapRef.current) {
+        initMap();
+      } else {
+        mapRef.current.resize();
+      }
+    });
+    resizeObserver.observe(container);
 
     return () => {
-      map.remove();
-      mapRef.current = null;
+      resizeObserver.disconnect();
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
       mapLoadedRef.current = false;
       setIsMapReady(false);
     };
-  }, [onSelectRoute, onSelectCheckpoint, updateRouteLayers, updateHeatmapLayer, fitCorridorBounds, mobileTab]);
+  }, []);
 
   // 2. Update Heatmap Layer on state changes
   useEffect(() => {

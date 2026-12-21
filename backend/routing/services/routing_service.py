@@ -22,10 +22,17 @@ logger = logging.getLogger(__name__)
 
 OSRM_BASE_URL = "https://router.project-osrm.org/route/v1/driving"
 
-# In-memory caches for OSRM queries and computed 3-route corridors (24-hour TTL)
-_OSRM_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+# In-memory cache for computed 3-route corridors (24-hour TTL)
 _THREE_ROUTES_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _CACHE_TTL_SECS = 86400.0  # 24 hours (highway road geometry is static)
+_MAX_ROUTE_COORDS = 800
+
+
+def _downsample_coords(coords: list[list[float]], max_points: int = _MAX_ROUTE_COORDS) -> list[list[float]]:
+    if len(coords) <= max_points:
+        return coords
+    step = (len(coords) - 1) / (max_points - 1)
+    return [coords[round(i * step)] for i in range(max_points - 1)] + [coords[-1]]
 
 
 def calculate_perpendicular_waypoints(
@@ -168,16 +175,9 @@ def adjust_truck_travel_time(distance_miles: float, duration_seconds: float) -> 
 def query_osrm_single_pair(
     coord_string: str,
     alternatives: int = 3,
-    timeout: Tuple[float, float] = (1.5, 3.0),
+    timeout: tuple[float, float] = (3.0, 6.0),
 ) -> list[dict[str, Any]]:
-    """Query OSRM driving service with 24-hour in-memory cache."""
-    cache_key = f"{coord_string}_{alternatives}"
-    now = time.time()
-    if cache_key in _OSRM_CACHE:
-        ts, cached_routes = _OSRM_CACHE[cache_key]
-        if now - ts < _CACHE_TTL_SECS:
-            return copy.deepcopy(cached_routes)
-
+    """Query OSRM driving service and downsample dense highway geometry."""
     url = f"{OSRM_BASE_URL}/{coord_string}"
     params = {
         "alternatives": "true" if alternatives > 1 else "false",
@@ -191,7 +191,11 @@ def query_osrm_single_pair(
         data = response.json()
         if data.get("code") == "Ok":
             routes = list(data.get("routes", []))
-            _OSRM_CACHE[cache_key] = (now, copy.deepcopy(routes))
+            for r in routes:
+                coords = r.get("geometry", {}).get("coordinates")
+                if coords:
+                    # Cap vertices to avoid O(checkpoints * 20k) CPU stalls and 3MB+ JSON 502s on free tier
+                    r["geometry"]["coordinates"] = _downsample_coords(coords)
             return routes
     except Exception as exc:
         logger.warning("OSRM query failed for %s: %s", coord_string, exc)
